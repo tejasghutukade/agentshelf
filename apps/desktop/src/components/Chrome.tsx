@@ -25,7 +25,7 @@ export function LeftCapsule({
     <div className="capsule capsule-left glass" data-tauri-drag-region>
       {isMac && <span style={{ width: 62 }} aria-hidden="true" data-tauri-drag-region />}
       <button className="brand" onClick={onHome} title="Back to the library desk" aria-label="Back to the library desk">
-        <Icon name="layers" />
+        <BrandMark />
         AgentShelf
       </button>
       <button className="pill soft" onClick={onToggle} aria-haspopup="menu" aria-expanded={open}>
@@ -387,5 +387,19 @@ export function IndexingToast({ sync, onRetry, onDismiss }: { sync: SyncProgress
       )}
       {sync.summary && <span className="muted tnum" style={{ padding: "8px 12px 6px", fontSize: 12 }}>{sync.summary}</span>}
     </div>
+  );
+}
+
+/** The app icon's mark, small: a page with its cited line and the agent's badge. */
+function BrandMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
+      <rect x="4" y="2.5" width="12.5" height="17" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M7 6.5h6.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M7 10.5h6.5" stroke="var(--cobalt)" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M7 14h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.4" />
+      <circle cx="17.5" cy="17.5" r="4.6" fill="var(--cobalt)" stroke="var(--paper)" strokeWidth="1.4" />
+      <path d="M15.6 17.5h3.4m-1.4-1.5 1.5 1.5-1.5 1.5" stroke="#fff" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
