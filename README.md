@@ -2,6 +2,8 @@
 
 **Your documents, searchable by any AI agent, on your Mac.**
 
+Runs on macOS (Apple Silicon and Intel) and Windows (x64).
+
 AgentShelf indexes your PDFs, Markdown and text files where they already are, and lets AI agents
 (Claude, Cursor, Codex and any other MCP client) search and read them through the Model Context Protocol (MCP).
 Agents get back exact passages with the file, page and location of each one, so they can quote and cite
@@ -38,7 +40,9 @@ Everything runs on your computer. Your documents and searches never leave it.
 The screenshots show a demo library of public documents: NIST SP 800-53, 800-61, 800-207 and the Cybersecurity
 Framework, the NASA Systems Engineering Handbook, and IETF RFCs 8446, 9110 and 9293.
 
-## Install (macOS)
+## Install
+
+### macOS
 
 1. Download the DMG for your Mac from [Releases](https://github.com/tejasghutukade/agentshelf/releases):
    `AgentShelf-<version>-apple-silicon.dmg` (M1 and later) or `AgentShelf-<version>-intel.dmg`.
@@ -50,6 +54,16 @@ Framework, the NASA Systems Engineering Handbook, and IETF RFCs 8446, 9110 and 9
    ```sh
    xattr -dr com.apple.quarantine /Applications/AgentShelf.app
    ```
+
+### Windows (x64)
+
+1. Download `AgentShelf-<version>-windows-x64-setup.exe` from
+   [Releases](https://github.com/tejasghutukade/agentshelf/releases) and run it. It installs for your user
+   account only, so it needs no administrator rights.
+2. The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click
+   **More info**, then **Run anyway**.
+
+Search by meaning uses your GPU through Vulkan when the graphics driver supports it, and the CPU otherwise.
 
 The app includes everything it needs: PDFium for PDFs, the llama.cpp runtime for local models, and the
 `agentshelf-mcp` server. Models download from Hugging Face the first time you turn a feature on.
@@ -65,6 +79,8 @@ Claude Code, for example:
 ```sh
 claude mcp add agentshelf --scope user -- /Applications/AgentShelf.app/Contents/MacOS/agentshelf-mcp
 ```
+
+On Windows, Connect shows the same commands with the installed path of `agentshelf-mcp.exe`.
 
 The app also serves MCP over HTTP on `127.0.0.1`, with a token, for clients that prefer a URL.
 
@@ -109,8 +125,7 @@ agentshelf read 'shelf://1/1/p21#58179-58269'
 agentshelf embed                            # turn on search by meaning
 ```
 
-Set `AGENTSHELF_HOME` to use a separate data folder, and `AGENTSHELF_LOG=debug` for logs. Windows builds
-from source and is tested in CI; Windows installers come later.
+Set `AGENTSHELF_HOME` to use a separate data folder, and `AGENTSHELF_LOG=debug` for logs.
 
 | Path | What |
 |---|---|
@@ -122,8 +137,8 @@ from source and is tested in CI; Windows installers come later.
 
 ## Releasing
 
-Push a tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow builds both Macs, attaches the
-DMGs, and publishes the signed update packages and `latest.json` that installed apps update from. It needs the
+Push a tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow builds both Macs and Windows, attaches the
+DMGs and the Windows installer, and publishes the signed update packages and `latest.json` that installed apps update from. It needs the
 `TAURI_SIGNING_PRIVATE_KEY` repository secret, and the version in `apps/desktop/src-tauri/tauri.conf.json`
 must match the tag.
 
