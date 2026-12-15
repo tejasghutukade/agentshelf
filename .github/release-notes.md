@@ -11,3 +11,5 @@ AgentShelf isn't code-signed by Apple or Microsoft yet, so the first open shows 
 **Windows:** if your browser warns about the download, choose **Keep**. When SmartScreen says *"Windows protected your PC"*, click **More info**, then **Run anyway**.
 
 Full steps: [Opening AgentShelf the first time](https://github.com/tejasghutukade/agentshelf#opening-agentshelf-the-first-time).
+
+Like AgentShelf? [Buy me a coffee](https://buymeacoffee.com/tejasghutukade) to help pay for Apple and Windows code signing, so these warnings go away.

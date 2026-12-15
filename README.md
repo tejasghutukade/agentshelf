@@ -8,6 +8,7 @@ Runs on macOS (Apple Silicon and Intel) and Windows (x64).
 > AgentShelf isn't code-signed by Apple or Microsoft yet, so macOS and Windows warn you the first time you
 > open it. The app is safe to open, and it takes one extra step: see
 > [Opening AgentShelf the first time](#opening-agentshelf-the-first-time).
+> You can help pay for signing: [buy me a coffee](https://buymeacoffee.com/tejasghutukade).
 
 AgentShelf indexes your PDFs, Word documents, PowerPoint decks, spreadsheets (Excel, OpenDocument, CSV), web
 pages, Markdown and text files where they already are, and lets AI agents
@@ -99,6 +100,14 @@ If **Smart App Control** is on (Windows 11), it blocks unsigned apps and offers 
 installer can then only run with Smart App Control turned off in **Windows Security → App & browser control**.
 Signed builds will remove the need for this.
 
+### Help pay for signing
+
+Signing costs about $220 a year: $99 for the Apple Developer Program (needed for notarization) and about $10 a
+month for Windows code signing. AgentShelf is free, so these come out of pocket. If AgentShelf is useful to you,
+a coffee goes straight to removing these warnings for everyone.
+
+<a href="https://buymeacoffee.com/tejasghutukade"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20signing-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee to help pay for code signing" height="28"></a>
+
 Search by meaning uses your GPU through Vulkan when the graphics driver supports it, and the CPU otherwise.
 
 The app includes everything it needs: PDFium for PDFs, the llama.cpp runtime for local models, and the
@@ -177,6 +186,12 @@ Push a tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow bu
 DMGs and the Windows installer, and publishes the signed update packages and `latest.json` that installed apps update from. It needs the
 `TAURI_SIGNING_PRIVATE_KEY` repository secret, and the version in `apps/desktop/src-tauri/tauri.conf.json`
 must match the tag.
+
+## Support
+
+AgentShelf is free and open source. If it saves you time, you can
+[buy me a coffee](https://buymeacoffee.com/tejasghutukade). The first goal is paying for Apple and Windows code
+signing, so the app opens without warnings.
 
 ## Contributing
 
