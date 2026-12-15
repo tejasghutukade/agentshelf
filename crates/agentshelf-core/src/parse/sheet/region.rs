@@ -569,6 +569,12 @@ fn analyze(rows: &[Row], merges: &[Merge]) -> Shape {
     if body.is_empty() {
         return shape;
     }
+    // Checked before headers: a form's first label/value rows are all text
+    // and would otherwise pass for a header block.
+    if is_form(body, &cols) {
+        shape.form = true;
+        return shape;
+    }
     let first_data = body.iter().position(is_data);
     let header: &[Row] = match first_data {
         Some(k) if k > 0 && k <= MAX_HEADER_ROWS && body[..k].iter().all(mostly_text) => &body[..k],
@@ -590,6 +596,55 @@ fn analyze(rows: &[Row], merges: &[Merge]) -> Shape {
     shape.header = header.iter().map(|r| r.row).collect();
     shape.labels = header_labels(header, merges, &cols);
     shape
+}
+
+fn cell(r: &Row, col: u32) -> Option<&CellVal> {
+    r.cells.iter().find(|c| c.col == col)
+}
+
+/// A label/value form: two columns (a sparse third allowed), text labels in
+/// the first, mostly unique, and values of mixed kinds (text and numbers,
+/// percentages, dates) in the second. A real two-column table has one value
+/// type under its header, so it stays a table.
+fn is_form(rows: &[Row], cols: &BTreeSet<u32>) -> bool {
+    let mut it = cols.iter().copied();
+    let (Some(label_col), Some(value_col)) = (it.next(), it.next()) else {
+        return false;
+    };
+    let third = it.next();
+    if it.next().is_some() || rows.len() < 2 {
+        return false;
+    }
+    if let Some(t) = third {
+        let used = rows.iter().filter(|r| cell(r, t).is_some()).count();
+        if used * 3 > rows.len() {
+            return false;
+        }
+    }
+    let labels: Vec<&CellVal> = rows.iter().filter_map(|r| cell(r, label_col)).collect();
+    let text_labels: Vec<&str> = labels
+        .iter()
+        .filter(|c| c.kind == Kind::Text)
+        .map(|c| c.text.as_str())
+        .collect();
+    if labels.is_empty() || text_labels.len() * 5 < labels.len() * 4 {
+        return false;
+    }
+    let distinct: BTreeSet<&str> = text_labels.iter().copied().collect();
+    if distinct.len() * 10 < text_labels.len() * 9 {
+        return false;
+    }
+    // Value kinds, leaving out a first row that could be a header.
+    let first_is_header = rows[0].cells.iter().all(|c| c.kind == Kind::Text);
+    let values: Vec<&CellVal> = rows
+        .iter()
+        .skip(usize::from(first_is_header))
+        .filter_map(|r| cell(r, value_col))
+        .collect();
+    let text = values.iter().filter(|c| c.kind == Kind::Text).count();
+    let other = values.len() - text;
+    // Mixed: both kinds, the rarer one at least a fifth of the values.
+    text > 0 && other > 0 && text.min(other) * 5 >= values.len()
 }
 
 /// For a sample without numbers: is the first row a header? Text, covering
@@ -808,6 +863,82 @@ mod tests {
                 "Inputs",
                 "Discount rate: 8%\nModel owner: Finance\nHorizon (years): 10"
             ]
+        );
+    }
+
+    fn d(col: u32, s: &str) -> CellVal {
+        CellVal {
+            col,
+            text: s.into(),
+            kind: Kind::Date,
+            int: None,
+        }
+    }
+
+    fn pct(col: u32, v: f64, s: &str) -> CellVal {
+        CellVal {
+            text: s.into(),
+            ..n(col, v)
+        }
+    }
+
+    #[test]
+    fn summary_forms_are_not_mistaken_for_a_header_block() {
+        let rows = vec![
+            row(1, vec![t(0, "Acme Retail — FY2025 financial model")]),
+            row(3, vec![t(0, "Company"), t(1, "Acme Retail Inc.")]),
+            row(4, vec![t(0, "Currency"), t(1, "USD thousands")]),
+            row(5, vec![t(0, "Prepared by"), t(1, "Finance team")]),
+            row(6, vec![t(0, "Discount rate"), pct(1, 0.08, "8%")]),
+            row(7, vec![t(0, "Tax rate"), pct(1, 0.21, "21%")]),
+            row(8, vec![t(0, "Fiscal year"), n(1, 2025.0)]),
+            row(9, vec![t(0, "Last updated"), d(1, "2025-11-30")]),
+        ];
+        let out = build(rows, vec![]);
+        assert_eq!(
+            out,
+            [
+                "H2 Acme Retail — FY2025 financial model (A1:B9)",
+                "Acme Retail — FY2025 financial model",
+                "Company: Acme Retail Inc.\nCurrency: USD thousands\nPrepared by: Finance team\n\
+                 Discount rate: 8%\nTax rate: 21%\nFiscal year: 2025\nLast updated: 2025-11-30"
+            ]
+        );
+    }
+
+    #[test]
+    fn two_column_tables_with_a_header_stay_tables() {
+        let rows = vec![
+            row(1, vec![t(0, "Name"), t(1, "Value")]),
+            row(2, vec![t(0, "Alpha"), n(1, 1.5)]),
+            row(3, vec![t(0, "Beta"), n(1, 2.5)]),
+            row(4, vec![t(0, "Gamma"), n(1, 3.5)]),
+        ];
+        assert_eq!(
+            build(rows, vec![]),
+            ["Row 2: Name: Alpha | Value: 1.5\nRow 3: Name: Beta | Value: 2.5\nRow 4: Name: Gamma | Value: 3.5"]
+        );
+        let rows = vec![
+            row(1, vec![t(0, "Term"), t(1, "Definition")]),
+            row(
+                2,
+                vec![
+                    t(0, "EBITDA"),
+                    t(1, "Earnings before interest, taxes, depreciation and amortisation"),
+                ],
+            ),
+            row(3, vec![t(0, "WACC"), t(1, "Weighted average cost of capital")]),
+            row(4, vec![t(0, "Capex"), t(1, "Capital expenditure")]),
+        ];
+        let out = build(rows, vec![]);
+        assert_eq!(out.len(), 1);
+        assert!(
+            out[0].starts_with(
+                "Row 2: Term: EBITDA | Definition: Earnings before interest, taxes, depreciation and amortisation\n\
+                 Row 3: Term: WACC | Definition: Weighted"
+            ),
+            "{}",
+            out[0]
         );
     }
 

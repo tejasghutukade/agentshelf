@@ -14,6 +14,39 @@ fn write_workbook(path: &std::path::Path) {
     let mut wb = Workbook::new();
     let center = Format::new().set_align(FormatAlign::Center);
 
+    // A label/value form under a bold title (not a table with a header).
+    let ws = wb.add_worksheet().set_name("Summary").unwrap();
+    ws.write_string_with_format(0, 0, "Acme Retail — FY2025 financial model", &Format::new().set_bold())
+        .unwrap();
+    let pct = Format::new().set_num_format("0.0%");
+    for (r, label) in [
+        "Company",
+        "Currency",
+        "Prepared by",
+        "Discount rate",
+        "Tax rate",
+        "Fiscal year",
+        "Last updated",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        ws.write_string(2 + r as u32, 0, label).unwrap();
+    }
+    ws.write_string(2, 1, "Acme Retail Inc.").unwrap();
+    ws.write_string(3, 1, "USD thousands").unwrap();
+    ws.write_string(4, 1, "Finance team").unwrap();
+    ws.write_number_with_format(5, 1, 0.08, &pct).unwrap();
+    ws.write_number_with_format(6, 1, 0.21, &pct).unwrap();
+    ws.write_number(7, 1, 2025).unwrap();
+    ws.write_datetime_with_format(
+        8,
+        1,
+        rust_xlsxwriter::ExcelDateTime::from_ymd(2025, 11, 30).unwrap(),
+        &Format::new().set_num_format("yyyy-mm-dd"),
+    )
+    .unwrap();
+
     let ws = wb.add_worksheet().set_name("Sales").unwrap();
     ws.write_string(0, 0, "Regional sales").unwrap();
     ws.merge_range(2, 0, 3, 0, "Region", &center).unwrap();
@@ -152,6 +185,8 @@ fn workbook_outline_search_and_read() {
     assert_eq!(
         titles,
         [
+            (1, "Summary"),
+            (2, "Acme Retail — FY2025 financial model (A1:B9)"),
             (1, "Sales"),
             (2, "Regional sales (A1:E7)"),
             (1, "Inventory"),
@@ -162,13 +197,18 @@ fn workbook_outline_search_and_read() {
         ]
     );
     // Region sections nest under their sheet.
-    assert_eq!(outline.sections[1].parent_id, Some(outline.sections[0].id));
+    assert_eq!(outline.sections[3].parent_id, Some(outline.sections[2].id));
 
     // The stored text is exactly what the parser produced.
     let mut parsed = Collect::default();
     agentshelf_core::parse::sheet::parse(&files.join("model.xlsx"), &mut parsed).unwrap();
     let stored = whole(&env, book.id);
     assert_eq!(stored, parsed.text);
+    assert!(stored.contains(
+        "Acme Retail — FY2025 financial model\n\n\
+         Company: Acme Retail Inc.\nCurrency: USD thousands\nPrepared by: Finance team\n\
+         Discount rate: 8%\nTax rate: 21%\nFiscal year: 2025\nLast updated: 2025-11-30\n\n"
+    ));
     assert!(stored.contains("Row 5: Region: EMEA | 2024 / Q1: 1234.5 | 2024 / Q2: 1100"));
     assert!(stored.contains("Discount rate: 8%\nModel owner: Treasury\n"));
     assert!(stored.contains("DiscountRate: Inputs!$B$1"));
