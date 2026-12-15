@@ -2,7 +2,7 @@
 // switches the mode), the scope token, and the ⌘K command palette that grows
 // out of it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MODE_HINT, MODE_KEY, MODE_LABEL, parseQuery, queryTerms, withMode, type BarMode } from "../format";
+import { MODE_HINT, MODE_KEY, MODE_LABEL, PALETTE_KEY, parseQuery, queryTerms, withMode, type BarMode } from "../format";
 import { Icon, type IconName } from "../icons";
 
 export type PaletteItem = {
@@ -248,7 +248,7 @@ export function CommandBar({
             <span className="mode-hint" style={{ marginLeft: 4 }}>
               ↑↓ move · ↵ run · esc close
             </span>
-            <span className="mode-hint mono">⌘K</span>
+            <span className="mode-hint mono">{PALETTE_KEY}</span>
           </>
         ) : (
           <>

@@ -1,8 +1,10 @@
 name: Release
 
-# Push a tag like v0.1.0 (or run by hand) to build the macOS app for Apple
-# Silicon and Intel, attach the DMGs to a GitHub Release, and publish the
-# signed update packages and latest.json that the app's updater reads.
+# Push a tag like v0.1.0 (or run by hand) to build AgentShelf for macOS (Apple
+# Silicon and Intel) and Windows (x64), attach the installers to a GitHub
+# Release, and publish the signed update packages and latest.json that the
+# app's updater reads. Run by hand with dry_run to build and test without
+# publishing anything.
 #
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the updater's
 # private key; the public key is in apps/desktop/src-tauri/tauri.conf.json).
@@ -14,6 +16,10 @@ on:
       tag:
         description: "Release tag to create or update (e.g. v0.1.0)"
         required: true
+      dry_run:
+        description: "Build and test only; publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -66,20 +72,71 @@ jobs:
       - name: Name the release files
         run: |
           V="${TAG#v}"
+          UPDATE="AgentShelf-$V-${{ matrix.arch }}.app.tar.gz"
           mkdir -p dist
           cp target/release/bundle/dmg/*.dmg "dist/AgentShelf-$V-${{ matrix.arch }}.dmg"
-          cp target/release/bundle/macos/*.app.tar.gz "dist/AgentShelf-$V-${{ matrix.arch }}.app.tar.gz"
-          cp target/release/bundle/macos/*.app.tar.gz.sig "dist/AgentShelf-$V-${{ matrix.arch }}.app.tar.gz.sig"
-          # For latest.json: which platform this is, and its signature.
-          printf '%s' "${{ matrix.updater }}" > "dist/${{ matrix.arch }}.platform"
+          cp target/release/bundle/macos/*.app.tar.gz "dist/$UPDATE"
+          cp target/release/bundle/macos/*.app.tar.gz.sig "dist/$UPDATE.sig"
+          # For latest.json: the updater platform and its update package.
+          printf '%s %s' "${{ matrix.updater }}" "$UPDATE" > "dist/${{ matrix.arch }}.platform"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.arch }}
           path: dist/
 
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Stage PDFium, llama.cpp and the MCP server
+        run: scripts/stage-bundle.sh win-x64
+      - name: Build the installer and signed update package
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npm ci
+          npm run tauri build -- --config src-tauri/tauri.bundle.windows.json
+      - name: Install it and smoke test what was installed
+        run: |
+          SETUP="$(ls target/release/bundle/nsis/*-setup.exe)"
+          "$SETUP" //S
+          # Per-user install: %LOCALAPPDATA%\AgentShelf.
+          DIR="$(cygpath "$LOCALAPPDATA")/AgentShelf"
+          ls -la "$DIR"
+          "$DIR/agentshelf-mcp.exe" --version
+          test -f "$DIR/pdfium.dll"
+          "$DIR/llama/llama-server.exe" --version
+          ls "$DIR"/*.exe
+      - name: Name the release files
+        run: |
+          V="${TAG#v}"
+          SETUP="AgentShelf-$V-windows-x64-setup.exe"
+          mkdir -p dist
+          cp target/release/bundle/nsis/*-setup.exe "dist/$SETUP"
+          cp target/release/bundle/nsis/*-setup.exe.sig "dist/$SETUP.sig"
+          printf '%s %s' "windows-x86_64" "$SETUP" > "dist/windows-x64.platform"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/
+
   publish:
     name: Publish the release
-    needs: macos
+    needs: [macos, windows]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -91,13 +148,12 @@ jobs:
           V="${TAG#v}"
           BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
           python3 - "$V" "$BASE" <<'EOF'
-          import datetime, glob, json, os, sys
+          import datetime, glob, json, sys
           version, base = sys.argv[1], sys.argv[2]
           platforms = {}
           for p in glob.glob("dist/*.platform"):
-              arch = os.path.basename(p)[: -len(".platform")]
-              name = f"AgentShelf-{version}-{arch}.app.tar.gz"
-              platforms[open(p).read().strip()] = {
+              platform, name = open(p).read().split()
+              platforms[platform] = {
                   "signature": open(f"dist/{name}.sig").read().strip(),
                   "url": f"{base}/{name}",
               }
@@ -119,6 +175,6 @@ jobs:
         run: |
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "${{ github.repository }}" --title "AgentShelf $TAG" \
-              --notes "AgentShelf for macOS (Apple Silicon and Intel). Not notarized yet: see Install in the README."
+              --notes "AgentShelf for macOS (Apple Silicon and Intel) and Windows (x64). Not code-signed by Apple or Microsoft yet: see Install in the README."
           gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
-            dist/*.dmg dist/*.app.tar.gz dist/*.app.tar.gz.sig dist/latest.json
+            dist/*.dmg dist/*.app.tar.gz dist/*.app.tar.gz.sig dist/*-setup.exe dist/*-setup.exe.sig dist/latest.json

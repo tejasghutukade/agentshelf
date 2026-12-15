@@ -55,7 +55,13 @@ fi
 rm -rf "$DEST"
 mkdir -p "$DEST/bin"
 case "$ASSET" in
-  *.zip) unzip -q -o "$TMP/$ASSET" -d "$DEST/bin" ;;
+  *.zip)
+    if command -v unzip >/dev/null; then
+      unzip -q -o "$TMP/$ASSET" -d "$DEST/bin"
+    else
+      7z x -y -o"$DEST/bin" "$TMP/$ASSET" >/dev/null
+    fi
+    ;;
   *) tar -xzf "$TMP/$ASSET" -C "$TMP" && cp -R "$TMP"/llama-*/. "$DEST/bin/" ;;
 esac
 echo "$EXPECTED" > "$DEST/.sha256"

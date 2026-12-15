@@ -98,10 +98,13 @@ export const MODE_LABEL: Record<BarMode, string> = {
   verify: "Verify quote",
 };
 
+/** The palette shortcut as this platform writes it. */
+export const PALETTE_KEY = navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl+K";
+
 export const MODE_KEY: Record<BarMode, string> = { ranked: "", exact: "=", grep: "/", verify: "“" };
 
 export const MODE_HINT: Record<BarMode, string> = {
-  ranked: "Start with a symbol to switch mode · ⌘K anywhere",
+  ranked: `Start with a symbol to switch mode · ${PALETTE_KEY} anywhere`,
   exact: "Exact text, such as an error code, an ID or a phrase",
   grep: "Every matching line, as a regular expression",
   verify: "Paste what an agent or a colleague quoted",

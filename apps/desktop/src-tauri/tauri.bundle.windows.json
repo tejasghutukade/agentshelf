@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "resources/pdfium.dll": "pdfium.dll",
+      "resources/PDFIUM-LICENSE": "PDFIUM-LICENSE",
+      "resources/llama/": "llama/"
+    },
+    "externalBin": [
+      "binaries/agentshelf-mcp"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
