@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agentshelf-cli"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "agentshelf-core",
  "agentshelf-infer",
@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "agentshelf-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "calamine",
@@ -52,7 +52,7 @@ dependencies = [
 
 [[package]]
 name = "agentshelf-desktop"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "agentshelf-core",
  "agentshelf-infer",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "agentshelf-infer"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "agentshelf-core",
  "rusqlite",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "agentshelf-mcp"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "agentshelf-core",
  "agentshelf-infer",
