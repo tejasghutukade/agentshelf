@@ -409,7 +409,9 @@ fn walk_folder(root: &Path) -> Vec<PathBuf> {
         .follow_links(false)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
+        .filter_entry(|e| {
+            e.depth() == 0 || (!e.file_name().to_string_lossy().starts_with('.') && !is_saved_page_assets(e))
+        })
         .filter_map(|e| e.ok())
         // A symlink to a file counts as that file (links to folders are not followed).
         .filter(|e| {
@@ -418,6 +420,22 @@ fn walk_folder(root: &Path) -> Vec<PathBuf> {
         })
         .map(|e| e.into_path())
         .collect()
+}
+
+/// `Page_files/` beside `Page.html` (or .htm) holds what a browser saved with
+/// the page (ads, trackers, frames), not documents.
+fn is_saved_page_assets(e: &walkdir::DirEntry) -> bool {
+    if !e.file_type().is_dir() {
+        return false;
+    }
+    let name = e.file_name().to_string_lossy();
+    let Some(stem) = name.strip_suffix("_files") else {
+        return false;
+    };
+    let parent = e.path().parent().unwrap_or(Path::new(""));
+    ["html", "htm", "xhtml"]
+        .iter()
+        .any(|ext| parent.join(format!("{stem}.{ext}")).is_file())
 }
 
 struct Existing {

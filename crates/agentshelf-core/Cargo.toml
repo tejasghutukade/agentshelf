@@ -22,6 +22,7 @@ quick-xml = "0.42.0"
 regex.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
+scraper = "0.29.0"
 serde.workspace = true
 serde_json.workspace = true
 sqlite-vec.workspace = true
