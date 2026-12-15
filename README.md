@@ -10,6 +10,8 @@ contracts, papers.
 
 Everything runs on your computer. Your documents and searches never leave it.
 
+![Searching by meaning: AgentShelf finds NIST SP 800-53's "Review of user privileges" control on page 65 and shows it on the page, with a shelf:// reference an agent can cite](docs/screenshots/search-by-meaning.png)
+
 ## What it does
 
 - **Indexes in place.** Link files or folders; nothing is copied. Folders are watched, and changed files are
@@ -21,6 +23,20 @@ Everything runs on your computer. Your documents and searches never leave it.
   agent cites it.
 - **Reads scanned pages.** A local OCR model turns image-only PDF pages into searchable text.
 - **Lets you read along.** The desktop app shows each passage in its PDF, highlighted on the page.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/library.png" alt="The library: every document, its length and how many passages are indexed"></td>
+    <td width="50%"><img src="docs/screenshots/exact-match.png" alt="Exact match: the control ID AC-2(3) found in 11 ms, in a table on page 456"></td>
+  </tr>
+  <tr>
+    <td>Your library, indexed in place.</td>
+    <td>Exact match for codes and IDs, like the control <code>AC-2(3)</code>.</td>
+  </tr>
+</table>
+
+The screenshots show a demo library of public documents: NIST SP 800-53, 800-61, 800-207 and the Cybersecurity
+Framework, the NASA Systems Engineering Handbook, and IETF RFCs 8446, 9110 and 9293.
 
 ## Install (macOS)
 
@@ -51,6 +67,8 @@ claude mcp add agentshelf --scope user -- /Applications/AgentShelf.app/Contents/
 ```
 
 The app also serves MCP over HTTP on `127.0.0.1`, with a token, for clients that prefer a URL.
+
+![The Connect panel: copy-ready setup for Claude Code, Claude Desktop, Cursor and Codex, and the local HTTP endpoint](docs/screenshots/connect-an-agent.png)
 
 ## Models
 
