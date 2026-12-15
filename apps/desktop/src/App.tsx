@@ -759,6 +759,14 @@ export default function App() {
             ocrEvent={ocrEvent}
             dim={noResults}
             onNavigate={setTarget}
+            onPageSeen={(id, page) =>
+              setReads((r) => {
+                if (r[0]?.id === id && r[0]?.page === page) return r;
+                const next = [{ id, page }, ...r.filter((x) => x.id !== id)].slice(0, 8);
+                save(READS_KEY, next);
+                return next;
+              })
+            }
             onCopy={copy}
             onRunOcr={(id) => {
               setOcrEvent({ phase: "reading", pages_done: 0, pages_remaining: docsById.get(id)?.pages_without_text ?? 0, percent: null, error: null });

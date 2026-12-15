@@ -1501,6 +1501,21 @@ mark.mark-verified mark {
   padding-bottom: 2px;
 }
 
+.pdf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pdf-frame {
+  position: relative;
+  width: 100%;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--rule);
+  overflow: hidden;
+}
+
 .pdf-zoom.pannable {
   cursor: grab;
 }

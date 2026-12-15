@@ -93,6 +93,7 @@ export function Reader({
   onRunOcr,
   onStopOcr,
   onError,
+  onPageSeen,
   idle,
   idleNotes,
 }: {
@@ -113,6 +114,8 @@ export function Reader({
   onRunOcr: (documentId: number) => void;
   onStopOcr: () => void;
   onError: (message: string) => void;
+  /** The page on screen while scrolling a PDF (for "Continue reading"). */
+  onPageSeen?: (documentId: number, page: number) => void;
 }) {
   const [pages, setPages] = useState<PageInfo[]>([]);
   const [outline, setOutline] = useState<OutlineEntry[]>([]);
@@ -136,6 +139,12 @@ export function Reader({
   const sheet = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const pdfBox = useRef<HTMLDivElement>(null);
+  // Continuous reading: every page of a PDF is a frame sized from its page
+  // dimensions, and only frames near the screen draw their page. `page` stays
+  // the anchor (what was opened or cited); `shown` follows the scroll.
+  const stackRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState<Set<number>>(() => new Set());
+  const [shown, setShown] = useState<number | null>(null);
 
   const docId = target?.documentId ?? null;
   const isPdf = doc?.kind === "pdf" || (text?.document.kind ?? cite?.document.kind) === "pdf";
@@ -199,15 +208,91 @@ export function Reader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, page, isPdf, cite == null]);
 
-  // A new document or page starts at the top (a span scrolls itself into view).
-  useEffect(() => {
-    if (!target?.span) scroller.current?.scrollTo({ top: 0 });
-  }, [target?.documentId, page, target?.span]);
 
   const scan = pageInfo != null && needsOcr(pageInfo);
   const canRender = isPdf && page != null && !pdfFailed;
   // OCR'd pages read better as text; scans can only be seen as the page.
   const view: "page" | "text" = !canRender ? "text" : scan ? "page" : pageInfo?.ocr && prefView === "page" ? "text" : prefView;
+  const stack = view === "page" && isPdf && pages.length > 0 && !pdfFailed;
+
+  function frameOf(p: number): HTMLElement | null {
+    return stackRef.current?.querySelector<HTMLElement>(`[data-page="${p}"]`) ?? null;
+  }
+  function scrollToPage(p: number, behavior: ScrollBehavior = "auto") {
+    const sc = scroller.current;
+    const f = frameOf(p);
+    if (!sc || !f) return;
+    const head = sheet.current?.querySelector<HTMLElement>(".running-head")?.offsetHeight ?? 0;
+    sc.scrollTo({ top: sc.scrollTop + f.getBoundingClientRect().top - sc.getBoundingClientRect().top - head - 12, behavior });
+    setShown(p);
+  }
+
+  // Opening a document, a page or a citation: show its page (a cited span then
+  // scrolls to the span itself). Outside the page stack, start at the top.
+  useLayoutEffect(() => {
+    if (stack && page != null) scrollToPage(page);
+    else if (!target?.span) scroller.current?.scrollTo({ top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target?.documentId, page, target?.span, stack, pages.length]);
+
+  // Frames near the screen (1.5 screens either way) draw their page.
+  useEffect(() => {
+    const root = scroller.current;
+    const box = stackRef.current;
+    if (!stack || !root || !box) return;
+    const io = new IntersectionObserver(
+      (entries) =>
+        setNear((old) => {
+          const next = new Set(old);
+          for (const e of entries) {
+            const n = Number((e.target as HTMLElement).dataset.page);
+            if (e.isIntersecting) next.add(n);
+            else next.delete(n);
+          }
+          return next;
+        }),
+      { root, rootMargin: "150% 0px" },
+    );
+    box.querySelectorAll("[data-page]").forEach((el) => io.observe(el));
+    return () => {
+      io.disconnect();
+      setNear(new Set());
+    };
+  }, [stack, docId, pages]);
+
+  // The page on screen: the frame under a line a third of the way down.
+  useEffect(() => {
+    const sc = scroller.current;
+    if (!stack || !sc) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const probe = sc.getBoundingClientRect().top + sc.clientHeight * 0.35;
+        for (const n of near) {
+          const r = frameOf(n)?.getBoundingClientRect();
+          if (r && r.top <= probe && r.bottom >= probe) {
+            setShown(n);
+            break;
+          }
+        }
+      });
+    };
+    sc.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      sc.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stack, near]);
+
+  // Remember the page being read once scrolling settles.
+  useEffect(() => {
+    if (!stack || shown == null || docId == null) return;
+    const t = setTimeout(() => onPageSeen?.(docId, shown), 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stack, shown, docId]);
 
   // The span within the text shown, as UTF-16 indices.
   const localSpans = useMemo<[number, number][]>(() => {
@@ -338,9 +423,18 @@ export function Reader({
     : "";
   const tone = target.span?.tone === "verified" ? "verified" : "cited";
 
+  /** Show page `p`: scroll to it in the page stack, else open it. */
   function goPage(p: number) {
     if (!target) return;
+    if (stack) return scrollToPage(clamp(p, 1, Math.max(1, pageCount)), "smooth");
     onNavigate({ documentId: target.documentId, page: clamp(p, 1, Math.max(1, pageCount)), span: target.span && p === (cite?.pages[0]?.page_no ?? -1) ? target.span : null });
+  }
+
+  const current = stack ? (shown ?? page) : page;
+  function showText() {
+    // The Text view shows one page: the one being read.
+    if (stack && target && shown != null && shown !== page) onNavigate({ documentId: target.documentId, page: shown, span: null });
+    setPrefView("text");
   }
 
   return (
@@ -356,7 +450,7 @@ export function Reader({
                 <button className={view === "page" ? "on" : ""} onClick={() => setPrefView("page")} aria-pressed={view === "page"}>
                   Page
                 </button>
-                <button className={view === "text" ? "on" : ""} onClick={() => setPrefView("text")} aria-pressed={view === "text"}>
+                <button className={view === "text" ? "on" : ""} onClick={showText} aria-pressed={view === "text"}>
                   Text
                 </button>
               </span>
@@ -379,13 +473,13 @@ export function Reader({
             </span>
             {isPdf && page != null ? (
               <span className="pg" style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
-                <button className="icon-btn" onClick={() => goPage(page - 1)} disabled={page <= 1} aria-label="Previous page">
+                <button className="icon-btn" onClick={() => goPage((current ?? 1) - 1)} disabled={(current ?? 1) <= 1} aria-label="Previous page">
                   <Icon name="chevron-left" size={14} />
                 </button>
                 <span className="tnum">
-                  {page} / {num(pageCount)}
+                  {current} / {num(pageCount)}
                 </span>
-                <button className="icon-btn" onClick={() => goPage(page + 1)} disabled={page >= pageCount} aria-label="Next page">
+                <button className="icon-btn" onClick={() => goPage((current ?? 1) + 1)} disabled={(current ?? 1) >= pageCount} aria-label="Next page">
                   <Icon name="chevron-right" size={14} />
                 </button>
               </span>
@@ -422,6 +516,37 @@ export function Reader({
               onPointerUp={endPan}
               onPointerCancel={endPan}
             >
+            {stack ? (
+              <div ref={stackRef} className="pdf-stack" style={{ width: `${zoom * 100}%`, margin: zoom < 1 ? "0 auto" : undefined }}>
+                {pages.map((p) => {
+                  const anchor = p.page_no === page;
+                  const draw = anchor || near.has(p.page_no);
+                  return (
+                    <div
+                      key={p.page_no}
+                      data-page={p.page_no}
+                      ref={anchor ? pdfBox : undefined}
+                      className="pdf-frame"
+                      style={{ aspectRatio: p.width && p.height ? `${p.width} / ${p.height}` : "1 / 1.294" }}
+                    >
+                      {draw && (
+                        <PdfPage
+                          documentId={target.documentId}
+                          page={p.page_no}
+                          boxes={cite && target.span ? cite.boxes : undefined}
+                          tone={tone}
+                          onRendered={anchor ? setRects : undefined}
+                          onError={(m) => setPdfError(m)}
+                        />
+                      )}
+                      {draw && needsOcr(p) && (
+                        <ScanCard doc={doc} status={ocrStatus} event={ocrEvent} onRun={() => onRunOcr(doc.id)} onStop={onStopOcr} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
             <div ref={pdfBox} style={{ position: "relative", width: `${zoom * 100}%`, margin: zoom < 1 ? "0 auto" : undefined }}>
               <PdfPage
                 documentId={target.documentId}
@@ -441,6 +566,7 @@ export function Reader({
                 />
               )}
             </div>
+            )}
             </div>
           ) : text ? (
             <p className="sheet-text" style={zoom !== 1 ? { fontSize: `${17 * zoom}px` } : undefined}>
@@ -486,7 +612,7 @@ export function Reader({
                 <Icon name="file-text" size={14} /> Copy text
               </button>
               {view === "page" && (
-                <button onClick={() => setPrefView("text")}>
+                <button onClick={showText}>
                   <Icon name="maximize-2" size={14} /> Read as text
                 </button>
               )}
@@ -507,19 +633,23 @@ export function Reader({
       <PageRail
         isPdf={isPdf}
         extent={isPdf ? Math.max(1, pageCount) : Math.max(1, doc.text_bytes ?? text?.document.text_bytes ?? 1)}
-        current={isPdf ? page : (target.span?.start ?? text?.byte_start ?? 0)}
-        currentEnd={isPdf ? page : (target.span?.end ?? text?.byte_end ?? 0)}
+        current={isPdf ? current : (target.span?.start ?? text?.byte_start ?? 0)}
+        currentEnd={isPdf ? current : (target.span?.end ?? text?.byte_end ?? 0)}
         marks={marks}
         scans={pages.filter(needsOcr).map((p) => p.page_no)}
         outline={outline}
         onJump={(pos) =>
-          isPdf
-            ? onNavigate({ documentId: target.documentId, page: pos, span: null })
-            : onNavigate({ documentId: target.documentId, page: null, span: null, textStart: pos })
+          stack
+            ? scrollToPage(pos, "smooth")
+            : isPdf
+              ? onNavigate({ documentId: target.documentId, page: pos, span: null })
+              : onNavigate({ documentId: target.documentId, page: null, span: null, textStart: pos })
         }
         onSection={(s) =>
-          isPdf && s.page_start != null
-            ? onNavigate({ documentId: target.documentId, page: s.page_start, span: null })
+          stack && s.page_start != null
+            ? scrollToPage(s.page_start, "smooth")
+            : isPdf && s.page_start != null
+              ? onNavigate({ documentId: target.documentId, page: s.page_start, span: null })
             : onNavigate({ documentId: target.documentId, page: null, span: null, textStart: s.byte_start })
         }
         onStart={() => onNavigate({ documentId: target.documentId, page: isPdf ? 1 : null, span: null, textStart: 0 })}
