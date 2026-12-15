@@ -146,7 +146,8 @@ textarea:focus-visible {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 720px) minmax(160px, 1fr) 40px;
+  /* The reader takes most of the room on wide screens; notes keep a quarter. */
+  grid-template-columns: minmax(0, 3fr) minmax(160px, 1fr) 40px;
   gap: 16px;
 }
 
@@ -1318,6 +1319,13 @@ textarea:focus-visible {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
   min-width: 0;
+  /* Stays in view (with zoom and page controls) while a long or zoomed page scrolls. */
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin-top: -16px;
+  padding-top: 16px;
+  background: var(--paper);
 }
 
 .running-head .doc {
@@ -1397,6 +1405,7 @@ textarea:focus-visible {
 }
 
 .sheet-text {
+  max-width: 46em; /* a readable line length on wide screens; scales with zoom */
   font-family: var(--font-read);
   font-size: 17px;
   line-height: 1.65;
@@ -1484,6 +1493,56 @@ mark.mark-verified mark {
 }
 
 /* PDF page */
+
+.pdf-zoom {
+  /* Zoomed past the reader's width, the page scrolls sideways here. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+.pdf-zoom.pannable {
+  cursor: grab;
+}
+
+.pdf-zoom.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.zoom-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.zoom-ctl + .pg {
+  margin-left: 8px;
+}
+
+.zoom-ctl .icon-btn {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.zoom-level {
+  min-width: 46px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.zoom-level:hover {
+  background: var(--rule);
+  color: var(--ink);
+}
 
 .pdf-wrap {
   position: relative;

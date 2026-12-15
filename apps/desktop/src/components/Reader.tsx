@@ -62,6 +62,22 @@ function cached<T>(map: Map<number, Promise<T>>, id: number, load: () => Promise
   return p;
 }
 
+/** Zoom steps for the buttons and keys; pinch zoom moves freely in between. */
+const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const ZOOM_MIN = ZOOM_STEPS[0];
+const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+const ZOOM_KEY = "agentshelf.zoom";
+
+function storedZoom(): number {
+  const z = Number(localStorage.getItem(ZOOM_KEY));
+  return z >= ZOOM_MIN && z <= ZOOM_MAX ? z : 1;
+}
+
+function stepZoom(z: number, dir: 1 | -1): number {
+  const next = dir > 0 ? ZOOM_STEPS.find((s) => s > z + 0.01) : [...ZOOM_STEPS].reverse().find((s) => s < z - 0.01);
+  return next ?? z;
+}
+
 export function Reader({
   target,
   doc,
@@ -107,6 +123,16 @@ export function Reader({
   const pdfFailed = pdfError != null;
   const [rects, setRects] = useState<BoxRect[]>([]);
   const [lens, setLens] = useState<{ top: number; left: number } | null>(null);
+  // 1 = the page fits the reader's width; the Text view scales its type.
+  const [zoom, setZoomState] = useState(storedZoom);
+  const setZoom = (z: number) => {
+    const v = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+    setZoomState(v);
+    localStorage.setItem(ZOOM_KEY, String(v));
+  };
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const zoomBox = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const pdfBox = useRef<HTMLDivElement>(null);
@@ -226,7 +252,62 @@ export function Reader({
     setLens({ top: tall ? Math.max(8, anchor.top - 48) : anchor.bottom + 8, left: clamp(anchor.left, 24, root.clientWidth - 380) });
     const sc = scroller.current;
     if (sc) sc.scrollTo({ top: Math.max(0, anchor.top - sc.clientHeight / 3), behavior: "smooth" });
-  }, [text, view, rects, target?.span]);
+    // Zoomed past the reader's width: bring the span's left edge into view too.
+    const zb = zoomBox.current;
+    if (zb && view === "page" && rects.length > 0 && pdfBox.current) {
+      const left = (rects[0].left / 100) * pdfBox.current.offsetWidth;
+      zb.scrollTo({ left: Math.max(0, left - zb.clientWidth / 6), behavior: "smooth" });
+    }
+  }, [text, view, rects, target?.span, zoom]);
+
+  // Zoomed in: drag the page to move around it (both directions).
+  const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [panning, setPanning] = useState(false);
+  function startPan(e: React.PointerEvent<HTMLDivElement>) {
+    const zb = zoomBox.current;
+    const sc = scroller.current;
+    if (zoom <= 1 || e.button !== 0 || !zb || !sc || (e.target as HTMLElement).closest("button, a, input")) return;
+    pan.current = { x: e.clientX, y: e.clientY, left: zb.scrollLeft, top: sc.scrollTop };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setPanning(true);
+  }
+  function movePan(e: React.PointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p) return;
+    zoomBox.current?.scrollTo({ left: p.left - (e.clientX - p.x) });
+    scroller.current?.scrollTo({ top: p.top - (e.clientY - p.y) });
+  }
+  function endPan() {
+    pan.current = null;
+    setPanning(false);
+  }
+
+  // ⌘/Ctrl with + / − / 0, and pinch (or Ctrl + scroll wheel) over the sheet.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.key === "=" || e.key === "+") setZoom(stepZoom(zoomRef.current, 1));
+      else if (e.key === "-" || e.key === "_") setZoom(stepZoom(zoomRef.current, -1));
+      else if (e.key === "0") setZoom(1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return; // trackpad pinches arrive as ctrl + wheel
+      e.preventDefault();
+      setZoom(zoomRef.current * Math.exp(-e.deltaY * 0.01));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
 
   if (!target || !doc) {
     return (
@@ -280,6 +361,22 @@ export function Reader({
                 </button>
               </span>
             )}
+            <span className="zoom-ctl" role="group" aria-label="Zoom">
+              <button className="icon-btn" onClick={() => setZoom(stepZoom(zoom, -1))} disabled={zoom <= ZOOM_MIN} aria-label="Zoom out" title="Zoom out">
+                −
+              </button>
+              <button
+                className="zoom-level tnum"
+                onClick={() => setZoom(1)}
+                title={view === "page" ? "Fit width" : "Actual size"}
+                aria-label={`Zoom ${Math.round(zoom * 100)}%; reset`}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button className="icon-btn" onClick={() => setZoom(stepZoom(zoom, 1))} disabled={zoom >= ZOOM_MAX} aria-label="Zoom in" title="Zoom in">
+                +
+              </button>
+            </span>
             {isPdf && page != null ? (
               <span className="pg" style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
                 <button className="icon-btn" onClick={() => goPage(page - 1)} disabled={page <= 1} aria-label="Previous page">
@@ -317,7 +414,15 @@ export function Reader({
           )}
 
           {view === "page" && page != null ? (
-            <div ref={pdfBox} style={{ position: "relative" }}>
+            <div
+              className={`pdf-zoom ${zoom > 1 ? (panning ? "panning" : "pannable") : ""}`}
+              ref={zoomBox}
+              onPointerDown={startPan}
+              onPointerMove={movePan}
+              onPointerUp={endPan}
+              onPointerCancel={endPan}
+            >
+            <div ref={pdfBox} style={{ position: "relative", width: `${zoom * 100}%`, margin: zoom < 1 ? "0 auto" : undefined }}>
               <PdfPage
                 documentId={target.documentId}
                 page={page}
@@ -336,8 +441,9 @@ export function Reader({
                 />
               )}
             </div>
+            </div>
           ) : text ? (
-            <p className="sheet-text">
+            <p className="sheet-text" style={zoom !== 1 ? { fontSize: `${17 * zoom}px` } : undefined}>
               {scan ? (
                 <span className="muted">This page has no text layer.</span>
               ) : text.text.trim() === "" ? (

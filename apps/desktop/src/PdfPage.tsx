@@ -134,16 +134,23 @@ export function PdfPage({
   const callbacks = useRef({ onRendered, onError });
   callbacks.current = { onRendered, onError };
 
-  // Follow the column width, ignoring sub-pixel jitter.
+  // Follow the frame's width (column width times zoom), ignoring sub-pixel
+  // jitter. While it keeps changing (a pinch, a window drag) the canvas is
+  // stretched by CSS, and the page is redrawn sharp once it settles.
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
-      setWidth((old) => (Math.abs(old - w) > 2 ? w : old));
+      clearTimeout(timer);
+      timer = setTimeout(() => setWidth((old) => (Math.abs(old - w) > 2 ? w : old)), 120);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+    };
   }, []);
 
   // Draw the page only when the document, the page or the width changes.
@@ -162,7 +169,8 @@ export function PdfPage({
         const p = await doc.getPage(Math.min(Math.max(1, page), doc.numPages));
         if (cancelled) return;
         const base = p.getViewport({ scale: 1 });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Sharp on Retina, but no canvas wider than 6000 px (memory at high zoom).
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, 6000 / width);
         const vp = p.getViewport({ scale: (width / base.width) * dpr });
         const off = document.createElement("canvas");
         off.width = Math.floor(vp.width);
