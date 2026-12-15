@@ -9,12 +9,16 @@ publish.workspace = true
 
 [dependencies]
 blake3.workspace = true
+calamine = { version = "0.40.0", features = ["dates"] }
+csv = "1.4.0"
 directories.workspace = true
 dunce.workspace = true
+encoding_rs = "0.8.44"
 image.workspace = true
 notify-debouncer-mini.workspace = true
 pdfium-render.workspace = true
 pulldown-cmark.workspace = true
+quick-xml = "0.42.0"
 regex.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
@@ -24,11 +28,13 @@ sqlite-vec.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 walkdir.workspace = true
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 dunce.workspace = true
 image.workspace = true
 pdfium-render.workspace = true
+rust_xlsxwriter = "0.106.0"
 tempfile.workspace = true
 
 [lints]
