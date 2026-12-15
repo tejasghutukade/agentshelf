@@ -21,6 +21,8 @@ pub struct IndexStats {
     pub blank_pages: Option<u32>,
     pub text_bytes: u64,
     pub chunk_count: u64,
+    /// Notes from the parser for users and agents, joined.
+    pub notice: Option<String>,
 }
 
 /// A chunk this large closes at a page start instead of running on.
@@ -50,6 +52,9 @@ struct Writer<'a> {
     pages_without_text: u32,
     blank_pages: u32,
     is_paged: bool,
+    /// Label of the first block in the open chunk.
+    open_label: Option<String>,
+    notices: Vec<String>,
 }
 
 /// Remove a document's derived rows (before re-indexing or on removal).
@@ -91,7 +96,9 @@ pub fn index_document(
         page_count: 0,
         pages_without_text: 0,
         blank_pages: 0,
-        is_paged: kind == DocKind::Pdf,
+        is_paged: kind.is_paged(),
+        open_label: None,
+        notices: Vec::new(),
     };
     parse::parse(kind, path, &ctx, &mut writer)?;
     let stats = writer.finish()?;
@@ -142,7 +149,10 @@ impl Writer<'_> {
             chunk.byte_end as i64,
             chunk.page_start,
             chunk.page_end,
-            self.heading(),
+            match &self.open_label {
+                Some(label) => format!("{} › {label}", self.heading()),
+                None => self.heading(),
+            },
             chunk.text,
             chunk.token_estimate(),
             boxes,
@@ -173,6 +183,7 @@ impl Writer<'_> {
             blank_pages: self.is_paged.then_some(self.blank_pages),
             text_bytes: self.offset,
             chunk_count: self.chunk_seq as u64,
+            notice: (!self.notices.is_empty()).then(|| self.notices.join(" ")),
         })
     }
 }
@@ -210,14 +221,26 @@ impl BlockSink for Writer<'_> {
                 });
             }
         }
+        if self.chunker.open_len() == 0 {
+            self.open_label = block.label.clone();
+        }
         for chunk in self.chunker.push(self.offset, &block) {
             self.write_chunk(chunk)?;
+            // What stays open after a write starts inside this block.
+            self.open_label = block.label.clone();
         }
         self.offset += block.text.len() as u64;
         if block.page.is_some() {
             self.last_page = block.page;
         }
         Ok(())
+    }
+
+    fn notice(&mut self, message: &str) {
+        let m = message.trim();
+        if !m.is_empty() && !self.notices.iter().any(|n| n == m) {
+            self.notices.push(m.to_string());
+        }
     }
 
     fn page_start(&mut self, _page: u32) -> Result<()> {

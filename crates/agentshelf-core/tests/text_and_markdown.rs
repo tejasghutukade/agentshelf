@@ -40,7 +40,7 @@ fn setup() -> (TestEnv, i64) {
         format!("{log}2026-12-01T11:00:00Z ERROR upstream timeout after 30s\n"),
     )
     .unwrap();
-    std::fs::write(files.join("ignored.csv"), "a,b\n1,2\n").unwrap();
+    std::fs::write(files.join("ignored.bin"), "a,b\n1,2\n").unwrap();
     std::fs::create_dir_all(files.join(".hidden")).unwrap();
     std::fs::write(files.join(".hidden/secret.txt"), "should not be indexed").unwrap();
 

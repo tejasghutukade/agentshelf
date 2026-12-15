@@ -49,6 +49,9 @@ pub struct DocumentInfo {
     /// Length of the extracted text in bytes (offsets in refs are into it).
     pub text_bytes: Option<i64>,
     pub indexed_at: Option<String>,
+    /// How the document was read, when users and agents should know (e.g.
+    /// "has tracked changes: the accepted text is indexed").
+    pub notice: Option<String>,
 }
 
 /// One file's outcome during a sync.
@@ -319,7 +322,7 @@ pub fn sources(conn: &Connection, collection_id: i64) -> Result<Vec<SourceInfo>>
 
 pub fn documents(conn: &Connection, collection_id: Option<i64>) -> Result<Vec<DocumentInfo>> {
     let mut stmt = conn.prepare(
-        "SELECT id, collection_id, path, kind, title, status, error, size_bytes, page_count, pages_without_text, chunk_count, indexed_at, blank_pages, text_bytes
+        "SELECT id, collection_id, path, kind, title, status, error, size_bytes, page_count, pages_without_text, chunk_count, indexed_at, blank_pages, text_bytes, notice
          FROM documents WHERE ?1 IS NULL OR collection_id = ?1 ORDER BY path",
     )?;
     let rows = stmt.query_map([collection_id], |r| {
@@ -338,6 +341,7 @@ pub fn documents(conn: &Connection, collection_id: Option<i64>) -> Result<Vec<Do
             indexed_at: r.get(11)?,
             blank_pages: r.get(12)?,
             text_bytes: r.get(13)?,
+            notice: r.get(14)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -560,7 +564,8 @@ fn store_stats(
     tx.execute(
         "UPDATE documents SET source_id = ?1, kind = ?2, title = ?3, size_bytes = ?4, mtime_ns = ?5, content_hash = ?6,
            parser_version = ?7, status = 'indexed', error = NULL, page_count = ?8, pages_without_text = ?9,
-           text_bytes = ?10, chunk_count = ?11, indexed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), blank_pages = ?13
+           text_bytes = ?10, chunk_count = ?11, indexed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), blank_pages = ?13,
+           notice = ?14
          WHERE id = ?12",
         params![
             source_id,
@@ -575,7 +580,8 @@ fn store_stats(
             stats.text_bytes as i64,
             stats.chunk_count as i64,
             doc_id,
-            stats.blank_pages
+            stats.blank_pages,
+            stats.notice
         ],
     )?;
     Ok(())

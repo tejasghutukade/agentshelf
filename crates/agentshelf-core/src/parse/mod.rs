@@ -11,17 +11,28 @@ use serde::Serialize;
 
 use crate::error::Result;
 
+pub mod csv;
+pub mod docx;
 pub mod markdown;
 pub mod pdf;
+pub(crate) mod rich;
+pub mod sheet;
 pub mod text;
+pub(crate) mod xml;
 
-/// Supported document types (v1: plain text, Markdown, PDF).
+/// Supported document types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DocKind {
     Text,
     Markdown,
     Pdf,
+    /// Word: .docx, .docm, .dotx, .dotm.
+    Word,
+    /// Excel and OpenDocument spreadsheets: .xlsx, .xlsm, .xlsb, .xls, .ods.
+    Spreadsheet,
+    /// Delimited text: .csv, .tsv.
+    Csv,
 }
 
 impl DocKind {
@@ -31,6 +42,9 @@ impl DocKind {
             "txt" | "text" => Some(Self::Text),
             "md" | "markdown" => Some(Self::Markdown),
             "pdf" => Some(Self::Pdf),
+            "docx" | "docm" | "dotx" | "dotm" => Some(Self::Word),
+            "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => Some(Self::Spreadsheet),
+            "csv" | "tsv" => Some(Self::Csv),
             _ => None,
         }
     }
@@ -40,6 +54,9 @@ impl DocKind {
             Self::Text => "text",
             Self::Markdown => "markdown",
             Self::Pdf => "pdf",
+            Self::Word => "word",
+            Self::Spreadsheet => "spreadsheet",
+            Self::Csv => "csv",
         }
     }
 
@@ -48,8 +65,16 @@ impl DocKind {
             "text" => Some(Self::Text),
             "markdown" => Some(Self::Markdown),
             "pdf" => Some(Self::Pdf),
+            "word" => Some(Self::Word),
+            "spreadsheet" => Some(Self::Spreadsheet),
+            "csv" => Some(Self::Csv),
             _ => None,
         }
+    }
+
+    /// Whether the document has pages (rows in `pages`, `/pN` in references).
+    pub fn is_paged(self) -> bool {
+        matches!(self, Self::Pdf)
     }
 
     /// Bump when a parser's output changes, so existing documents re-index.
@@ -58,6 +83,9 @@ impl DocKind {
             Self::Text => 2,
             Self::Markdown => 3,
             Self::Pdf => 5,
+            Self::Word => 1,
+            Self::Spreadsheet => 1,
+            Self::Csv => 1,
         }
     }
 }
@@ -117,6 +145,10 @@ pub struct Block {
     pub rect: Option<Rect>,
     /// Sections that begin at this block, outermost first.
     pub sections: Vec<SectionStart>,
+    /// A locator added to the indexed heading of the chunk this block starts
+    /// (a clause path like "3.2(a)", a table range): searchable and embedded,
+    /// but never part of the text.
+    pub label: Option<String>,
 }
 
 impl Block {
@@ -127,6 +159,7 @@ impl Block {
             page: None,
             rect: None,
             sections: Vec::new(),
+            label: None,
         }
     }
 }
@@ -161,10 +194,13 @@ pub trait BlockSink {
     fn page_start(&mut self, _page: u32) -> Result<()> {
         Ok(())
     }
-    /// Called when a page ends (PDF only), after its last block.
+    /// Called when a page ends (paged kinds), after its last block.
     fn page_end(&mut self, _info: PageInfo) -> Result<()> {
         Ok(())
     }
+    /// Something users and agents should know about how the document was
+    /// read (e.g. "has tracked changes: the accepted text is indexed").
+    fn notice(&mut self, _message: &str) {}
 }
 
 /// Parse `path` as `kind`, streaming blocks into `sink`.
@@ -173,6 +209,9 @@ pub fn parse(kind: DocKind, path: &Path, ctx: &ParseContext, sink: &mut dyn Bloc
         DocKind::Text => text::parse(path, sink),
         DocKind::Markdown => markdown::parse(path, sink),
         DocKind::Pdf => pdf::parse(path, ctx, sink),
+        DocKind::Word => docx::parse(path, sink),
+        DocKind::Spreadsheet => sheet::parse(path, sink),
+        DocKind::Csv => csv::parse(path, sink),
     }
 }
 
@@ -227,7 +266,20 @@ mod tests {
         assert_eq!(DocKind::from_path(Path::new("a/B.PDF")), Some(DocKind::Pdf));
         assert_eq!(DocKind::from_path(Path::new("notes.md")), Some(DocKind::Markdown));
         assert_eq!(DocKind::from_path(Path::new("x.txt")), Some(DocKind::Text));
-        assert_eq!(DocKind::from_path(Path::new("x.csv")), None);
+        assert_eq!(DocKind::from_path(Path::new("x.csv")), Some(DocKind::Csv));
+        assert_eq!(DocKind::from_path(Path::new("Contract.DOCX")), Some(DocKind::Word));
+        assert_eq!(DocKind::from_path(Path::new("model.xlsm")), Some(DocKind::Spreadsheet));
+        assert_eq!(DocKind::from_path(Path::new("x.doc")), None);
+        for k in [
+            DocKind::Text,
+            DocKind::Markdown,
+            DocKind::Pdf,
+            DocKind::Word,
+            DocKind::Spreadsheet,
+            DocKind::Csv,
+        ] {
+            assert_eq!(DocKind::parse_str(k.as_str()), Some(k));
+        }
         assert_eq!(DocKind::from_path(Path::new("noext")), None);
     }
 

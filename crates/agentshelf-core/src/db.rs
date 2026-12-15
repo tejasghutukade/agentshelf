@@ -22,6 +22,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("../migrations/0004_fk_indexes.sql")),
         M::up(include_str!("../migrations/0005_embeddings.sql")),
         M::up(include_str!("../migrations/0006_ocr.sql")),
+        M::up(include_str!("../migrations/0007_document_kinds.sql")).foreign_key_check(),
     ])
 });
 
@@ -81,7 +82,14 @@ impl Database {
         )?;
         configure(&conn)?;
         verify_capabilities(&conn)?;
-        MIGRATIONS.to_latest(&mut conn)?;
+        // Foreign keys off while migrating: rebuilding a referenced table
+        // (0007) must not cascade. Migrations that rebuild tables run
+        // `foreign_key_check` before committing. (The pragma is a no-op inside
+        // a transaction, so it is set here, outside the runner's.)
+        conn.pragma_update(None, "foreign_keys", "OFF")?;
+        let migrated = MIGRATIONS.to_latest(&mut conn);
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        migrated?;
         tracing::debug!(path = %path.display(), "database ready");
         Ok(Self { conn, path })
     }
@@ -140,8 +148,71 @@ mod tests {
         let info = db.info().unwrap();
         assert!(info.fts5);
         assert!(info.sqlite_vec_version.starts_with('v'));
-        assert_eq!(info.schema_version, 6);
+        assert_eq!(info.schema_version, 7);
         assert_eq!(info.journal_mode, "wal");
+    }
+
+    /// 0007 rebuilds `documents`; everything that hangs off a document must
+    /// survive it (a DROP with foreign keys on would cascade it all away).
+    #[test]
+    fn rebuilding_documents_keeps_pages_sections_chunks_and_ocr() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            register_sqlite_vec();
+            let mut conn = Connection::open(&path).unwrap();
+            configure(&conn).unwrap();
+            MIGRATIONS.to_version(&mut conn, 6).unwrap();
+            conn.execute_batch(
+                "INSERT INTO collections (id, name) VALUES (1, 'c');
+                 INSERT INTO sources (id, collection_id, path, kind) VALUES (1, 1, '/d', 'folder');
+                 INSERT INTO documents (id, collection_id, source_id, path, kind, size_bytes, mtime_ns, status, blank_pages)
+                   VALUES (7, 1, 1, '/d/a.pdf', 'pdf', 10, 1, 'indexed', 2);
+                 INSERT INTO pages (document_id, page_no, byte_start, byte_end, has_text) VALUES (7, 1, 0, 5, 1);
+                 INSERT INTO sections (id, document_id, seq, level, title, byte_start, byte_end) VALUES (1, 7, 0, 1, 'S', 0, 5);
+                 INSERT INTO chunks (document_id, section_id, seq, byte_start, byte_end, text, token_estimate)
+                   VALUES (7, 1, 0, 0, 5, 'hello', 1);
+                 INSERT INTO ocr_pages (document_id, page_no, model, raw) VALUES (7, 1, 'm', 'r');",
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let c = db.connection();
+        let count = |table: &str| -> i64 {
+            c.query_row(
+                &format!("SELECT count(*) FROM {table} WHERE document_id = 7"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            (count("pages"), count("sections"), count("chunks"), count("ocr_pages")),
+            (1, 1, 1, 1)
+        );
+        let (kind, blank): (String, i64) = c
+            .query_row("SELECT kind, blank_pages FROM documents WHERE id = 7", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((kind.as_str(), blank), ("pdf", 2));
+        let hits: i64 = c
+            .query_row(
+                "SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH 'hello'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hits, 1, "keyword index intact");
+        // New kinds are accepted, deletes still cascade.
+        c.execute(
+            "INSERT INTO documents (id, collection_id, source_id, path, kind, size_bytes, mtime_ns, status)
+             VALUES (8, 1, 1, '/d/b.docx', 'word', 1, 1, 'pending')",
+            [],
+        )
+        .unwrap();
+        c.execute("DELETE FROM documents WHERE id = 7", []).unwrap();
+        assert_eq!(count("chunks"), 0, "foreign keys are back on");
     }
 
     #[test]
@@ -150,7 +221,7 @@ mod tests {
         let path = dir.path().join("t.db");
         Database::open(&path).unwrap();
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.info().unwrap().schema_version, 6);
+        assert_eq!(db.info().unwrap().schema_version, 7);
     }
 
     #[test]

@@ -334,7 +334,7 @@ mod tests {
             scope.is_relevant(Path::new("/lib/reports/2024")),
             "a folder may have moved"
         );
-        assert!(!scope.is_relevant(Path::new("/lib/reports/data.csv")));
+        assert!(!scope.is_relevant(Path::new("/lib/reports/data.bin")));
         assert!(!scope.is_relevant(Path::new("/lib/reports/.cache/x.pdf")));
         assert!(!scope.is_relevant(Path::new("/lib/reportsX/a.pdf")));
         assert!(scope.is_relevant(Path::new("/inbox/contract.pdf")));
