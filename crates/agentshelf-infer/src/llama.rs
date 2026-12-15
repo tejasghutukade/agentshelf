@@ -4,7 +4,7 @@
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Once};
 use std::time::{Duration, Instant};
 
 use agentshelf_core::Error as CoreError;
@@ -60,10 +60,112 @@ pub enum Mode {
     Generation,
 }
 
-/// A running llama-server. Killed when dropped.
+/// A running llama-server. Killed when dropped, and by [`shutdown_all`].
 pub struct LlamaServer {
-    child: Child,
+    child: Arc<Mutex<Child>>,
     port: u16,
+}
+
+// ---------------------------------------------------------------- lifetime
+//
+// A llama-server must not outlive the process that started it. Drop covers
+// the normal path, but quitting the app or a signal ends the process without
+// running destructors, so every server is also kept in LIVE for
+// shutdown_all(). A crash or force-quit runs no code at all: each server
+// leaves a marker (its pid, and its owner's pid) in a temp folder, and the
+// next AgentShelf process to start a server stops leftovers whose owner is
+// gone. Servers of AgentShelf processes still running are left alone.
+
+static LIVE: Mutex<Vec<Arc<Mutex<Child>>>> = Mutex::new(Vec::new());
+
+/// Stop every llama-server this process started. Call on exit (app quit,
+/// MCP server shutdown, a signal); safe to call more than once.
+pub fn shutdown_all() {
+    let children: Vec<_> = LIVE.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default();
+    for child in children {
+        stop(&child);
+    }
+}
+
+fn stop(child: &Mutex<Child>) {
+    if let Ok(mut c) = child.lock() {
+        let pid = c.id();
+        let _ = c.kill();
+        let _ = c.wait();
+        let _ = std::fs::remove_file(marker_dir().join(pid.to_string()));
+    }
+}
+
+fn marker_dir() -> PathBuf {
+    std::env::temp_dir().join("agentshelf-llama")
+}
+
+/// Record a new server so a later process can clean up after a crash.
+fn mark(child_pid: u32) {
+    let dir = marker_dir();
+    if std::fs::create_dir_all(&dir).is_ok() {
+        let _ = std::fs::write(dir.join(child_pid.to_string()), std::process::id().to_string());
+    }
+}
+
+/// Stop llama-servers left behind by AgentShelf processes that no longer run.
+fn reap_orphans() {
+    let Ok(entries) = std::fs::read_dir(marker_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let (Some(child), Some(owner)) = (
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.parse::<u32>().ok()),
+            std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|s| s.trim().parse::<u32>().ok()),
+        ) else {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        };
+        if owner == std::process::id() || process_name(owner).is_some() {
+            continue; // its owner still runs (and will stop it)
+        }
+        if process_name(child).is_some_and(|n| n.contains("llama-server")) {
+            tracing::info!(
+                pid = child,
+                "stopping a llama-server left by an earlier AgentShelf process"
+            );
+            kill_pid(child);
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// The running process's name, or None when no process has this pid.
+fn process_name(pid: u32) -> Option<String> {
+    #[cfg(windows)]
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    #[cfg(not(windows))]
+    let out = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    // tasklist prints an "INFO: No tasks..." line, not CSV, when nothing matches.
+    (!text.is_empty() && !text.starts_with("INFO:")).then_some(text)
+}
+
+fn kill_pid(pid: u32) {
+    #[cfg(windows)]
+    let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).output();
+    #[cfg(not(windows))]
+    let _ = Command::new("kill").arg(pid.to_string()).output();
 }
 
 impl LlamaServer {
@@ -87,6 +189,8 @@ impl LlamaServer {
         log: Option<&Path>,
     ) -> Result<Self, InferError> {
         let binary = find_binary().ok_or(InferError::NoRuntime)?;
+        static REAPED: Once = Once::new();
+        REAPED.call_once(reap_orphans);
         let port = free_port().map_err(|e| InferError::Server(e.to_string()))?;
         let mut cmd = Command::new(&binary);
         cmd.arg("-m")
@@ -122,19 +226,30 @@ impl LlamaServer {
         let child = cmd
             .spawn()
             .map_err(|e| InferError::Server(format!("could not start {}: {e}", binary.display())))?;
-        let mut server = Self { child, port };
+        mark(child.id());
+        let child = Arc::new(Mutex::new(child));
+        if let Ok(mut live) = LIVE.lock() {
+            live.push(child.clone());
+        }
+        let server = Self { child, port };
         server.wait_ready(Duration::from_secs(180))?;
         Ok(server)
     }
 
-    fn wait_ready(&mut self, timeout: Duration) -> Result<(), InferError> {
+    fn wait_ready(&self, timeout: Duration) -> Result<(), InferError> {
         let deadline = Instant::now() + timeout;
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(2)))
             .build()
             .into();
         loop {
-            if let Some(status) = self.child.try_wait().map_err(|e| InferError::Server(e.to_string()))? {
+            let exited = self
+                .child
+                .lock()
+                .map_err(|_| InferError::Server("llama-server handle poisoned".into()))?
+                .try_wait()
+                .map_err(|e| InferError::Server(e.to_string()))?;
+            if let Some(status) = exited {
                 return Err(InferError::Server(format!("llama-server exited early ({status})")));
             }
             if let Ok(mut r) = agent.get(format!("http://127.0.0.1:{}/health", self.port)).call()
@@ -164,8 +279,10 @@ impl LlamaServer {
 
 impl Drop for LlamaServer {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Ok(mut live) = LIVE.lock() {
+            live.retain(|c| !Arc::ptr_eq(c, &self.child));
+        }
+        stop(&self.child);
     }
 }
 

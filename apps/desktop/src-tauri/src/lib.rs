@@ -931,8 +931,15 @@ pub fn run() {
             storage_usage,
             remove_model_file
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_, event| {
+            // Quitting ends the process without dropping the engines that own
+            // the model servers: stop them here so none outlives the app.
+            if let tauri::RunEvent::Exit = event {
+                agentshelf_infer::llama::shutdown_all();
+            }
+        });
 }
 
 #[cfg(test)]

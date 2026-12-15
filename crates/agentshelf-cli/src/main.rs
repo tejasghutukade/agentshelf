@@ -196,6 +196,13 @@ enum Mode {
 }
 
 fn main() -> anyhow::Result<()> {
+    let result = run();
+    // However the command ended, don't leave a model server running.
+    agentshelf_infer::llama::shutdown_all();
+    result
+}
+
+fn run() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_env("AGENTSHELF_LOG"))
         .with_writer(std::io::stderr)

@@ -64,8 +64,39 @@ async fn main() -> anyhow::Result<()> {
         .serve(rmcp::transport::stdio())
         .await
         .context("starting MCP service")?;
-    service.waiting().await?;
-    Ok(())
+    // Agents end a stdio server by closing stdin, or with SIGTERM / Ctrl-C.
+    // Either way, stop the model servers this process started before leaving.
+    let result = tokio::select! {
+        r = service.waiting() => r.map(|_| ()).map_err(anyhow::Error::from),
+        _ = shutdown_signal() => Ok(()),
+    };
+    agentshelf_infer::llama::shutdown_all();
+    if let Err(e) = &result {
+        eprintln!("agentshelf-mcp: {e:#}");
+    }
+    // Exit now: the runtime would otherwise wait on the blocked stdin reader.
+    std::process::exit(if result.is_ok() { 0 } else { 1 });
+}
+
+/// Resolves on Ctrl-C, or (Unix) SIGTERM / SIGHUP.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut term), Ok(mut hup)) = (signal(SignalKind::terminate()), signal(SignalKind::hangup())) else {
+            let _ = tokio::signal::ctrl_c().await;
+            return;
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+            _ = hup.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
 }
 
 /// After a sync, embed the chunks of changed documents (with the server's own
