@@ -4,7 +4,8 @@
 
 Runs on macOS (Apple Silicon and Intel) and Windows (x64).
 
-AgentShelf indexes your PDFs, Markdown and text files where they already are, and lets AI agents
+AgentShelf indexes your PDFs, Word documents, spreadsheets (Excel, OpenDocument, CSV), Markdown and text
+files where they already are, and lets AI agents
 (Claude, Cursor, Codex and any other MCP client) search and read them through the Model Context Protocol (MCP).
 Agents get back exact passages with the file, page and location of each one, so they can quote and cite
 instead of guessing. It handles files far too large for a context window: thousand-page manuals, filings,

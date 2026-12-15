@@ -37,7 +37,8 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 export function kindLabel(kind: DocumentInfo["kind"] | string): string {
-  return kind === "markdown" ? "MD" : kind === "text" ? "TXT" : kind.toUpperCase();
+  const labels: Record<string, string> = { markdown: "MD", text: "TXT", word: "DOC", spreadsheet: "XLS" };
+  return labels[kind] ?? kind.toUpperCase();
 }
 
 /** The user's query, split into a mode and the text the engine receives. */

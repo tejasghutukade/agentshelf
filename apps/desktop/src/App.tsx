@@ -304,7 +304,7 @@ export default function App() {
     const picked = await openDialog({
       multiple: !directory,
       directory,
-      filters: directory ? undefined : [{ name: "Documents", extensions: ["pdf", "md", "markdown", "txt", "text"] }],
+      filters: directory ? undefined : [{ name: "Documents", extensions: ["pdf", "docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "md", "markdown", "txt", "text"] }],
     });
     if (picked) addPaths(Array.isArray(picked) ? picked : [picked]);
   }

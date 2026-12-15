@@ -444,6 +444,7 @@ export function docStatusLine(d: DocumentInfo): { text: string; tone: "ok" | "wa
   const parts = [];
   if (d.page_count != null) parts.push(plural(d.page_count, "page"));
   parts.push(plural(d.chunk_count ?? 0, "passage"));
+  if (d.notice) return { text: `${parts.join(" · ")} · ${d.notice}`, tone: "warn" };
   return { text: parts.join(" · "), tone: "ok" };
 }
 

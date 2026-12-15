@@ -27,7 +27,7 @@ pub const SERVER_NAME: &str = "agentshelf";
 /// Rough bytes per token for budgeting output (English text).
 const BYTES_PER_TOKEN: usize = 4;
 
-const INSTRUCTIONS: &str = "AgentShelf searches the user's local document library (large PDFs, Markdown and text files) and returns exact passages with references.
+const INSTRUCTIONS: &str = "AgentShelf searches the user's local document library (PDFs, Word documents, spreadsheets, CSV, Markdown and text files) and returns exact passages with references. Spreadsheet rows read as `Row N: Column: value | ...`, so cite the sheet and row; Word passages carry their section and clause number.
 
 Workflow:
 1. list_documents to see what is available (ids, titles, page counts).
@@ -207,9 +207,10 @@ impl AgentShelfServer {
                     ),
                     _ => String::new(),
                 };
+                let notice = d.notice.as_deref().map(|n| format!(" ({n})")).unwrap_or_default();
                 let _ = writeln!(
                     out,
-                    "id {}: {} — {}{pages}{ocr}{status}",
+                    "id {}: {} — {}{pages}{ocr}{status}{notice}",
                     d.id,
                     display_title(&title, &d.path),
                     file_name(&d.path)

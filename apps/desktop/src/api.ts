@@ -18,7 +18,7 @@ export type DocumentInfo = {
   id: number;
   collection_id: number;
   path: string;
-  kind: "text" | "markdown" | "pdf";
+  kind: "text" | "markdown" | "pdf" | "word" | "spreadsheet" | "csv";
   title: string | null;
   status: "pending" | "indexed" | "error" | "missing";
   error: string | null;
@@ -30,6 +30,8 @@ export type DocumentInfo = {
   chunk_count: number | null;
   text_bytes: number | null;
   indexed_at: string | null;
+  /** How the document was read, when it matters (e.g. "Has tracked changes: the accepted text is indexed."). */
+  notice: string | null;
 };
 
 export type SourceInfo = { id: number; collection_id: number; path: string; kind: "file" | "folder" };
