@@ -84,7 +84,6 @@ impl<'a> Emitter<'a> {
     }
 
     /// Page for the blocks that follow (paged kinds, e.g. slides).
-    #[allow(dead_code)] // for the PowerPoint parser (slides are pages)
     pub(crate) fn set_page(&mut self, page: Option<u32>) {
         self.page = page;
     }
@@ -96,6 +95,21 @@ impl<'a> Emitter<'a> {
     fn send(&mut self, mut block: Block) -> Result<()> {
         block.page = self.page;
         self.sink.block(block)
+    }
+
+    /// A heading that carries an anchor (HTML `id`) for links to its spot.
+    pub(crate) fn push_heading_with_anchor(&mut self, level: u8, text: &str, anchor: Option<String>) -> Result<()> {
+        let text = squash(text);
+        if text.is_empty() {
+            return Ok(());
+        }
+        let mut block = Block::new(BlockKind::Heading, format!("{text}\n\n"));
+        block.sections.push(SectionStart {
+            level: level.clamp(1, 6),
+            title: text,
+        });
+        block.anchor = anchor.filter(|a| !a.is_empty());
+        self.send(block)
     }
 
     pub(crate) fn push(&mut self, item: Item) -> Result<()> {

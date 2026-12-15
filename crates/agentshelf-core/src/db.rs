@@ -23,6 +23,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("../migrations/0005_embeddings.sql")),
         M::up(include_str!("../migrations/0006_ocr.sql")),
         M::up(include_str!("../migrations/0007_document_kinds.sql")).foreign_key_check(),
+        M::up(include_str!("../migrations/0008_section_anchors.sql")),
     ])
 });
 
@@ -148,7 +149,7 @@ mod tests {
         let info = db.info().unwrap();
         assert!(info.fts5);
         assert!(info.sqlite_vec_version.starts_with('v'));
-        assert_eq!(info.schema_version, 7);
+        assert_eq!(info.schema_version, 8);
         assert_eq!(info.journal_mode, "wal");
     }
 
@@ -221,7 +222,7 @@ mod tests {
         let path = dir.path().join("t.db");
         Database::open(&path).unwrap();
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.info().unwrap().schema_version, 7);
+        assert_eq!(db.info().unwrap().schema_version, 8);
     }
 
     #[test]

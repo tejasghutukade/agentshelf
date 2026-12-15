@@ -13,8 +13,10 @@ use crate::error::Result;
 
 pub mod csv;
 pub mod docx;
+pub mod html;
 pub mod markdown;
 pub mod pdf;
+pub mod pptx;
 pub(crate) mod rich;
 pub mod sheet;
 pub mod text;
@@ -33,6 +35,10 @@ pub enum DocKind {
     Spreadsheet,
     /// Delimited text: .csv, .tsv.
     Csv,
+    /// PowerPoint: .pptx, .pptm, .ppsx, .ppsm. Each slide is a page.
+    Presentation,
+    /// Web pages: .html, .htm, .xhtml, .xht.
+    Html,
 }
 
 impl DocKind {
@@ -45,6 +51,8 @@ impl DocKind {
             "docx" | "docm" | "dotx" | "dotm" => Some(Self::Word),
             "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => Some(Self::Spreadsheet),
             "csv" | "tsv" => Some(Self::Csv),
+            "pptx" | "pptm" | "ppsx" | "ppsm" => Some(Self::Presentation),
+            "html" | "htm" | "xhtml" | "xht" => Some(Self::Html),
             _ => None,
         }
     }
@@ -57,6 +65,8 @@ impl DocKind {
             Self::Word => "word",
             Self::Spreadsheet => "spreadsheet",
             Self::Csv => "csv",
+            Self::Presentation => "presentation",
+            Self::Html => "html",
         }
     }
 
@@ -68,13 +78,23 @@ impl DocKind {
             "word" => Some(Self::Word),
             "spreadsheet" => Some(Self::Spreadsheet),
             "csv" => Some(Self::Csv),
+            "presentation" => Some(Self::Presentation),
+            "html" => Some(Self::Html),
             _ => None,
         }
     }
 
     /// Whether the document has pages (rows in `pages`, `/pN` in references).
     pub fn is_paged(self) -> bool {
-        matches!(self, Self::Pdf)
+        matches!(self, Self::Pdf | Self::Presentation)
+    }
+
+    /// What a page is called when citing it: "slide" for presentations.
+    pub fn page_word(self) -> &'static str {
+        match self {
+            Self::Presentation => "slide",
+            _ => "p.",
+        }
     }
 
     /// Bump when a parser's output changes, so existing documents re-index.
@@ -86,6 +106,8 @@ impl DocKind {
             Self::Word => 1,
             Self::Spreadsheet => 1,
             Self::Csv => 1,
+            Self::Presentation => 1,
+            Self::Html => 1,
         }
     }
 }
@@ -149,6 +171,9 @@ pub struct Block {
     /// (a clause path like "3.2(a)", a table range): searchable and embedded,
     /// but never part of the text.
     pub label: Option<String>,
+    /// Anchor (HTML `id`) of the innermost section starting at this block,
+    /// so a link can open that spot.
+    pub anchor: Option<String>,
 }
 
 impl Block {
@@ -160,6 +185,7 @@ impl Block {
             rect: None,
             sections: Vec::new(),
             label: None,
+            anchor: None,
         }
     }
 }
@@ -212,6 +238,8 @@ pub fn parse(kind: DocKind, path: &Path, ctx: &ParseContext, sink: &mut dyn Bloc
         DocKind::Word => docx::parse(path, sink),
         DocKind::Spreadsheet => sheet::parse(path, sink),
         DocKind::Csv => csv::parse(path, sink),
+        DocKind::Presentation => pptx::parse(path, sink),
+        DocKind::Html => html::parse(path, sink),
     }
 }
 
@@ -270,6 +298,9 @@ mod tests {
         assert_eq!(DocKind::from_path(Path::new("Contract.DOCX")), Some(DocKind::Word));
         assert_eq!(DocKind::from_path(Path::new("model.xlsm")), Some(DocKind::Spreadsheet));
         assert_eq!(DocKind::from_path(Path::new("x.doc")), None);
+        assert_eq!(DocKind::from_path(Path::new("deck.pptx")), Some(DocKind::Presentation));
+        assert_eq!(DocKind::from_path(Path::new("page.HTM")), Some(DocKind::Html));
+        assert!(DocKind::Presentation.is_paged() && !DocKind::Html.is_paged());
         for k in [
             DocKind::Text,
             DocKind::Markdown,
@@ -277,6 +308,8 @@ mod tests {
             DocKind::Word,
             DocKind::Spreadsheet,
             DocKind::Csv,
+            DocKind::Presentation,
+            DocKind::Html,
         ] {
             assert_eq!(DocKind::parse_str(k.as_str()), Some(k));
         }

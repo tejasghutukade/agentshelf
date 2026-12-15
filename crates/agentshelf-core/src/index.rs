@@ -52,6 +52,10 @@ struct Writer<'a> {
     pages_without_text: u32,
     blank_pages: u32,
     is_paged: bool,
+    /// A chunk this large closes when a page starts. Slides are units of
+    /// their own (a citation names one slide), so for presentations any
+    /// chunk closes; PDF pages only break chunks that already have some size.
+    page_break_min: usize,
     /// Label of the first block in the open chunk.
     open_label: Option<String>,
     notices: Vec<String>,
@@ -97,6 +101,11 @@ pub fn index_document(
         pages_without_text: 0,
         blank_pages: 0,
         is_paged: kind.is_paged(),
+        page_break_min: if kind == DocKind::Presentation {
+            1
+        } else {
+            PAGE_BREAK_MIN_BYTES
+        },
         open_label: None,
         notices: Vec::new(),
     };
@@ -209,10 +218,24 @@ impl BlockSink for Writer<'_> {
                 let parent = self.stack.last().map(|s| s.id);
                 self.tx
                     .prepare_cached(
-                        "INSERT INTO sections (document_id, parent_id, seq, level, title, byte_start, byte_end, page_start, page_end)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?7)",
+                        "INSERT INTO sections (document_id, parent_id, seq, level, title, byte_start, byte_end, page_start, page_end, anchor)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?7, ?8)",
                     )?
-                    .execute(params![self.doc_id, parent, self.section_seq, start.level, start.title, self.offset as i64, block.page])?;
+                    .execute(params![
+                        self.doc_id,
+                        parent,
+                        self.section_seq,
+                        start.level,
+                        start.title,
+                        self.offset as i64,
+                        block.page,
+                        // The anchor belongs to the innermost section of the block.
+                        if std::ptr::eq(start, block.sections.last().expect("non-empty")) {
+                            block.anchor.as_deref()
+                        } else {
+                            None
+                        }
+                    ])?;
                 self.section_seq += 1;
                 self.stack.push(OpenSection {
                     id: self.tx.last_insert_rowid(),
@@ -247,7 +270,7 @@ impl BlockSink for Writer<'_> {
         // Pages are natural breaks in paged documents (a new statement or
         // exhibit often starts on a new page): close a chunk that already has
         // some size rather than run it across the page.
-        if let Some(chunk) = self.chunker.close_if_at_least(PAGE_BREAK_MIN_BYTES) {
+        if let Some(chunk) = self.chunker.close_if_at_least(self.page_break_min) {
             self.write_chunk(chunk)?;
         }
         self.page_start_offset = self.offset;

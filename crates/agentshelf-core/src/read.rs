@@ -413,6 +413,9 @@ pub struct OutlineEntry {
     pub byte_end: u64,
     #[serde(rename = "ref")]
     pub reference: String,
+    /// HTML: the heading's id, so `file://…#anchor` opens the spot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -424,7 +427,7 @@ pub struct OutlineResponse {
 pub fn outline(conn: &Connection, document_id: i64) -> Result<OutlineResponse> {
     let document = doc_brief(conn, document_id)?;
     let mut stmt = conn.prepare(
-        "SELECT id, parent_id, level, title, page_start, page_end, byte_start, byte_end FROM sections WHERE document_id = ?1 ORDER BY seq",
+        "SELECT id, parent_id, level, title, page_start, page_end, byte_start, byte_end, anchor FROM sections WHERE document_id = ?1 ORDER BY seq",
     )?;
     let rows = stmt.query_map([document_id], |r| {
         let page_start: Option<u32> = r.get(4)?;
@@ -447,6 +450,7 @@ pub fn outline(conn: &Connection, document_id: i64) -> Result<OutlineResponse> {
                 end: byte_end,
             }
             .to_string(),
+            anchor: r.get(8)?,
         })
     })?;
     let sections = rows.collect::<rusqlite::Result<_>>()?;
