@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Stage everything the packaged macOS app needs beside the Tauri binary:
+#   resources/libpdfium.dylib     PDF parsing
+#   resources/llama/              llama-server and the libraries it loads
+#   binaries/agentshelf-mcp-<triple>  the stdio MCP server agents launch
+# Then `npm run tauri build -- --config src-tauri/tauri.bundle.json` packs them.
+#
+# Usage: scripts/stage-bundle.sh [mac-arm64|mac-x64]
+set -euo pipefail
+
+detect() {
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) echo mac-arm64 ;;
+    Darwin-x86_64) echo mac-x64 ;;
+    *) echo "unsupported platform: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+  esac
+}
+PLATFORM="${1:-$(detect)}"
+case "$PLATFORM" in
+  mac-arm64) TRIPLE=aarch64-apple-darwin ;;
+  mac-x64) TRIPLE=x86_64-apple-darwin ;;
+  *) echo "unsupported platform: $PLATFORM" >&2; exit 1 ;;
+esac
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TAURI="$ROOT/apps/desktop/src-tauri"
+OUT="$TAURI/resources"
+"$ROOT/scripts/fetch-pdfium.sh" "$PLATFORM"
+"$ROOT/scripts/fetch-llama.sh" "$PLATFORM"
+
+rm -rf "$OUT" "$TAURI/binaries"
+mkdir -p "$OUT/llama" "$TAURI/binaries"
+
+cp "$ROOT/vendor/pdfium/$PLATFORM/libpdfium.dylib" "$OUT/"
+cp "$ROOT/vendor/pdfium/$PLATFORM/LICENSE" "$OUT/PDFIUM-LICENSE"
+
+# llama-server plus every @rpath library it needs, found by following otool -L.
+LLAMA="$ROOT/vendor/llama/$PLATFORM/bin"
+cp "$LLAMA/llama-server" "$OUT/llama/"
+[[ -f "$LLAMA/LICENSE" ]] && cp "$LLAMA/LICENSE" "$OUT/llama/LICENSE"
+queue=("$LLAMA/llama-server")
+while ((${#queue[@]})); do
+  file="${queue[0]}"
+  queue=("${queue[@]:1}")
+  for lib in $(otool -L "$file" | awk '/@rpath\//{print $1}' | sed 's|@rpath/||'); do
+    if [[ ! -f "$OUT/llama/$lib" ]]; then
+      cp -L "$LLAMA/$lib" "$OUT/llama/$lib"
+      queue+=("$LLAMA/$lib")
+    fi
+  done
+done
+# Backends are loaded at runtime rather than linked: take them all.
+for lib in "$LLAMA"/libggml-*.dylib; do
+  name="$(basename "$lib")"
+  [[ -f "$OUT/llama/$name" ]] || cp -L "$lib" "$OUT/llama/$name"
+done
+
+# The app runs with the hardened runtime, which only loads signed code:
+# sign the libraries and llama-server (ad hoc unless SIGN_IDENTITY is set).
+for f in "$OUT/libpdfium.dylib" "$OUT"/llama/*.dylib "$OUT/llama/llama-server"; do
+  codesign --force --timestamp=none --sign "${SIGN_IDENTITY:--}" "$f"
+done
+
+(cd "$ROOT" && cargo build --release --locked -p agentshelf-mcp --target "$TRIPLE")
+cp "$ROOT/target/$TRIPLE/release/agentshelf-mcp" "$TAURI/binaries/agentshelf-mcp-$TRIPLE"
+
+echo "staged for $PLATFORM:"
+du -sh "$OUT" "$TAURI/binaries"

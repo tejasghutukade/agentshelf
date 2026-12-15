@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show # installs the toolchain pinned in rust-toolchain.toml
+      - run: cargo fmt --all --check
+
+  build:
+    name: build & test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+          # Last Intel macOS runner on GitHub Actions; retired August 2027.
+          - name: macos-x64
+            os: macos-15-intel
+          - name: windows-x64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Frontend (typecheck + build)
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run build
+      - name: Fetch PDFium
+        shell: bash
+        run: scripts/fetch-pdfium.sh
+      - run: cargo clippy --workspace --all-targets --all-features --locked
+      - run: cargo test --workspace --all-features --locked
+        env:
+          AGENTSHELF_REQUIRE_PDFIUM: "1"
+      - name: CLI smoke test
+        shell: bash
+        run: |
+          cargo run -q --locked -p agentshelf-cli -- --home "$RUNNER_TEMP/lr" status --json

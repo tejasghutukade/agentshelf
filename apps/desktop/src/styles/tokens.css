@@ -1,0 +1,94 @@
+/* Evidence Desk design tokens.
+   The design is light only; the dark palette is derived from it and follows
+   the OS setting. */
+
+:root {
+  --ground: #e6e8ec;
+  --paper: #ffffff;
+  --ink: #14161b;
+  --ink-2: #4a4f5a;
+  --ink-3: #575d68;
+  --rule: #d3d7de;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-strong: rgba(255, 255, 255, 0.88);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-shadow: rgba(20, 22, 27, 0.14);
+  --glass-inner: rgba(255, 255, 255, 0.9);
+  --cobalt: #2446f5;
+  --cobalt-soft: rgba(36, 70, 245, 0.12);
+  --on-cobalt: #ffffff;
+  --term-1: #f2b807;
+  --term-1-soft: rgba(242, 184, 7, 0.28);
+  --term-2: #e0457b;
+  --term-2-soft: rgba(224, 69, 123, 0.18);
+  --term-3: #10a37f;
+  --term-3-soft: rgba(16, 163, 127, 0.18);
+  --verified: #0a6644;
+  --warn-ink: #8a5a00;
+  --miss: #b42318;
+  --miss-soft: rgba(180, 35, 24, 0.1);
+  --code-bg: #15171d;
+  --code-ink: #e4e7ee;
+  --scan-paper: #f1eee6;
+  --scrim: rgba(20, 22, 27, 0.18);
+  --dot-close: #ff5f57;
+  --dot-min: #febc2e;
+  --dot-zoom: #28c840;
+
+  --font-ui: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-read: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --r-capsule: 9999px;
+  --r-bar: 30px;
+  --r-field: 22px;
+  --r-pop: 26px;
+  --r-card: 16px;
+  --r-row: 12px;
+
+  --shadow-glass: 0 8px 24px var(--glass-shadow), inset 0 1px 0 var(--glass-inner);
+  --shadow-pop: 0 30px 80px var(--glass-shadow), 0 4px 12px var(--glass-shadow), inset 0 1px 0 var(--glass-inner);
+  --shadow-sheet: 0 1px 2px var(--glass-shadow), 0 18px 48px var(--glass-shadow);
+  --shadow-card: 0 1px 2px var(--glass-shadow);
+  --blur: blur(40px) saturate(1.4);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0f1115;
+    --paper: #181b21;
+    --ink: #eceef2;
+    --ink-2: #b9bfca;
+    --ink-3: #9ba2ae;
+    --rule: #2e333c;
+    --glass: rgba(28, 31, 38, 0.6);
+    --glass-strong: rgba(28, 31, 38, 0.92);
+    --glass-edge: rgba(255, 255, 255, 0.12);
+    --glass-shadow: rgba(0, 0, 0, 0.45);
+    --glass-inner: rgba(255, 255, 255, 0.07);
+    --cobalt: #7088ff;
+    --cobalt-soft: rgba(112, 136, 255, 0.2);
+    --on-cobalt: #0b0d18;
+    --term-1-soft: rgba(242, 184, 7, 0.3);
+    --term-2-soft: rgba(224, 69, 123, 0.3);
+    --term-3-soft: rgba(16, 163, 127, 0.3);
+    --verified: #45d08e;
+    --warn-ink: #f2c14e;
+    --miss: #ff7a6b;
+    --miss-soft: rgba(255, 122, 107, 0.14);
+    --code-bg: #0b0c10;
+    --scan-paper: #2a2822;
+    --scrim: rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: var(--paper);
+    --glass-strong: var(--paper);
+    --blur: none;
+  }
+}

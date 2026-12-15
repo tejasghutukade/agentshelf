@@ -1,0 +1,21 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+target/
+.idea/
+.vscode/
+*.log
+# local data / indexes
+data/
+.agentshelf/
+
+
+# Downloaded native libraries (scripts/fetch-pdfium.sh)
+vendor/
+/vendor

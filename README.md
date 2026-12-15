@@ -1,0 +1,118 @@
+# AgentShelf
+
+**Your documents, searchable by any AI agent, on your Mac.**
+
+AgentShelf indexes your PDFs, Markdown and text files where they already are, and lets AI agents
+(Claude, Cursor, Codex and any other MCP client) search and read them through the Model Context Protocol (MCP).
+Agents get back exact passages with the file, page and location of each one, so they can quote and cite
+instead of guessing. It handles files far too large for a context window: thousand-page manuals, filings,
+contracts, papers.
+
+Everything runs on your computer. Your documents and searches never leave it.
+
+## What it does
+
+- **Indexes in place.** Link files or folders; nothing is copied. Folders are watched, and changed files are
+  re-indexed automatically.
+- **Finds the right passage.** Keyword search, exact matches for codes, IDs and quoted phrases, and search by
+  meaning with a local embedding model, all combined in one ranking.
+- **Gives agents precise tools.** `search`, `read`, `grep`, `outline`, `list_documents` and `verify_quote`.
+  Every result carries a `shelf://` reference to an exact span, and `verify_quote` checks a quote before an
+  agent cites it.
+- **Reads scanned pages.** A local OCR model turns image-only PDF pages into searchable text.
+- **Lets you read along.** The desktop app shows each passage in its PDF, highlighted on the page.
+
+## Install (macOS)
+
+1. Download the DMG for your Mac from [Releases](https://github.com/tejasghutukade/agentshelf/releases):
+   `AgentShelf-<version>-apple-silicon.dmg` (M1 and later) or `AgentShelf-<version>-intel.dmg`.
+2. Open the DMG and drag **AgentShelf** into **Applications**.
+3. AgentShelf isn't notarized by Apple yet, so macOS blocks it the first time. Either open it once, then
+   go to **System Settings → Privacy & Security** and click **Open Anyway**, or clear the download flag in
+   Terminal:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/AgentShelf.app
+   ```
+
+The app includes everything it needs: PDFium for PDFs, the llama.cpp runtime for local models, and the
+`agentshelf-mcp` server. Models download from Hugging Face the first time you turn a feature on.
+
+**Updates:** AgentShelf checks for a new version when it starts, and **Settings → Updates** installs it. Each
+update is signed, and the app checks the signature before installing.
+
+## Connect an agent
+
+Open **Connect** in the app for ready-to-copy setup for Claude Code, Claude Desktop, Cursor and Codex. With
+Claude Code, for example:
+
+```sh
+claude mcp add agentshelf --scope user -- /Applications/AgentShelf.app/Contents/MacOS/agentshelf-mcp
+```
+
+The app also serves MCP over HTTP on `127.0.0.1`, with a token, for clients that prefer a URL.
+
+## Models
+
+All models run locally through llama.cpp:
+
+| Use | Model | License |
+|---|---|---|
+| Search by meaning (Apple Silicon) | Qwen3-Embedding 0.6B | Apache-2.0 |
+| Search by meaning (other Macs) | Granite Embedding 97M multilingual | Apache-2.0 |
+| Reading scanned pages | Baidu Unlimited-OCR | MIT |
+| Reranking (optional, off by default) | BGE Reranker v2 m3 | Apache-2.0 |
+
+## Privacy
+
+AgentShelf makes only three kinds of network request: model downloads from Hugging Face, update checks against
+this repository's GitHub Releases, and MCP connections from agents on your own computer. It has no accounts,
+analytics or telemetry.
+
+## Build from source
+
+Prerequisites: Rust (the toolchain is pinned in `rust-toolchain.toml`), Node 22, and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+scripts/fetch-pdfium.sh            # PDFium, pinned and checksum-verified, into vendor/
+scripts/fetch-llama.sh             # llama.cpp runtime for local models
+cargo test --workspace             # engine tests
+cd apps/desktop && npm install && npm run tauri dev
+```
+
+The command-line tool (`cargo run -p agentshelf-cli -- <command>`) does everything the app does:
+
+```sh
+agentshelf add ~/Documents/manuals          # link a folder and index it
+agentshelf search "cross-reference stream"  # ranked passages with shelf:// references
+agentshelf grep -i "shall ignore" -C 1      # regex over the text, with page numbers
+agentshelf read 'shelf://1/1/p21#58179-58269'
+agentshelf embed                            # turn on search by meaning
+```
+
+Set `AGENTSHELF_HOME` to use a separate data folder, and `AGENTSHELF_LOG=debug` for logs. Windows builds
+from source and is tested in CI; Windows installers come later.
+
+| Path | What |
+|---|---|
+| `crates/agentshelf-core` | Engine: SQLite storage (FTS5 + sqlite-vec), parsing, chunking, search |
+| `crates/agentshelf-infer` | Local models: registry, downloads, llama.cpp sidecars |
+| `crates/agentshelf-mcp` | MCP server and the `agentshelf-mcp` stdio bridge |
+| `crates/agentshelf-cli` | `agentshelf` command-line tool |
+| `apps/desktop` | Desktop app (Tauri 2, React, TypeScript) |
+
+## Releasing
+
+Push a tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow builds both Macs, attaches the
+DMGs, and publishes the signed update packages and `latest.json` that installed apps update from. It needs the
+`TAURI_SIGNING_PRIVATE_KEY` repository secret, and the version in `apps/desktop/src-tauri/tauri.conf.json`
+must match the tag.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). Copyright © 2026 Tejas Ghutukade.

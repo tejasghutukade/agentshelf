@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "resources": {
+      "resources/libpdfium.dylib": "libpdfium.dylib",
+      "resources/PDFIUM-LICENSE": "PDFIUM-LICENSE",
+      "resources/llama/": "llama/"
+    },
+    "externalBin": [
+      "binaries/agentshelf-mcp"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
+      "entitlements": "entitlements.plist"
+    },
+    "createUpdaterArtifacts": true
+  }
+}

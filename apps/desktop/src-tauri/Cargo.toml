@@ -1,0 +1,36 @@
+[package]
+name = "agentshelf-desktop"
+description = "agentshelf desktop app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name (cargo#8519, Windows).
+name = "agentshelf_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+agentshelf-core.workspace = true
+agentshelf-infer.workspace = true
+agentshelf-mcp = { path = "../../../crates/agentshelf-mcp", features = ["http"] }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+dunce.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,124 @@
+name: Release
+
+# Push a tag like v0.1.0 (or run by hand) to build the macOS app for Apple
+# Silicon and Intel, attach the DMGs to a GitHub Release, and publish the
+# signed update packages and latest.json that the app's updater reads.
+#
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the updater's
+# private key; the public key is in apps/desktop/src-tauri/tauri.conf.json).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  macos:
+    name: macOS (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: mac-arm64
+            os: macos-latest
+            arch: apple-silicon
+            updater: darwin-aarch64
+          - platform: mac-x64
+            os: macos-15-intel
+            arch: intel
+            updater: darwin-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Stage PDFium, llama.cpp and the MCP server
+        run: scripts/stage-bundle.sh ${{ matrix.platform }}
+      - name: Build the app, DMG and signed update package
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          npm ci
+          npm run tauri build -- --config src-tauri/tauri.bundle.json
+      - name: Smoke test the bundled app
+        run: |
+          APP="$(ls -d target/release/bundle/macos/*.app)"
+          "$APP/Contents/MacOS/agentshelf-mcp" --version
+          test -f "$APP/Contents/Resources/libpdfium.dylib"
+          "$APP/Contents/Resources/llama/llama-server" --version
+      - name: Name the release files
+        run: |
+          V="${TAG#v}"
+          mkdir -p dist
+          cp target/release/bundle/dmg/*.dmg "dist/AgentShelf-$V-${{ matrix.arch }}.dmg"
+          cp target/release/bundle/macos/*.app.tar.gz "dist/AgentShelf-$V-${{ matrix.arch }}.app.tar.gz"
+          cp target/release/bundle/macos/*.app.tar.gz.sig "dist/AgentShelf-$V-${{ matrix.arch }}.app.tar.gz.sig"
+          # For latest.json: which platform this is, and its signature.
+          printf '%s' "${{ matrix.updater }}" > "dist/${{ matrix.arch }}.platform"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}
+          path: dist/
+
+  publish:
+    name: Publish the release
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write latest.json for the updater
+        run: |
+          V="${TAG#v}"
+          BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          python3 - "$V" "$BASE" <<'EOF'
+          import datetime, glob, json, os, sys
+          version, base = sys.argv[1], sys.argv[2]
+          platforms = {}
+          for p in glob.glob("dist/*.platform"):
+              arch = os.path.basename(p)[: -len(".platform")]
+              name = f"AgentShelf-{version}-{arch}.app.tar.gz"
+              platforms[open(p).read().strip()] = {
+                  "signature": open(f"dist/{name}.sig").read().strip(),
+                  "url": f"{base}/{name}",
+              }
+          json.dump(
+              {
+                  "version": version,
+                  "notes": f"AgentShelf {version}. See the release page for what changed.",
+                  "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "platforms": platforms,
+              },
+              open("dist/latest.json", "w"),
+              indent=2,
+          )
+          EOF
+          cat dist/latest.json
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "AgentShelf $TAG" \
+              --notes "AgentShelf for macOS (Apple Silicon and Intel). Not notarized yet: see Install in the README."
+          gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
+            dist/*.dmg dist/*.app.tar.gz dist/*.app.tar.gz.sig dist/latest.json

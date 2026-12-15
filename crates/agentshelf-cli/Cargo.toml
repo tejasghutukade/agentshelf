@@ -1,0 +1,24 @@
+[package]
+name = "agentshelf-cli"
+description = "agentshelf command-line interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agentshelf"
+path = "src/main.rs"
+
+[dependencies]
+agentshelf-core.workspace = true
+agentshelf-infer.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
