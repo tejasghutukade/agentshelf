@@ -304,7 +304,7 @@ export default function App() {
     const picked = await openDialog({
       multiple: !directory,
       directory,
-      filters: directory ? undefined : [{ name: "Documents", extensions: ["pdf", "docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "md", "markdown", "txt", "text"] }],
+      filters: directory ? undefined : [{ name: "Documents", extensions: ["pdf", "docx", "docm", "dotx", "dotm", "pptx", "pptm", "ppsx", "ppsm", "xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "html", "htm", "xhtml", "md", "markdown", "txt", "text"] }],
     });
     if (picked) addPaths(Array.isArray(picked) ? picked : [picked]);
   }
@@ -390,7 +390,8 @@ export default function App() {
   }
 
   function openDoc(d: DocumentInfo, page: number | null = null) {
-    setTarget({ documentId: d.id, page: d.kind === "pdf" ? (page ?? 1) : null, span: null, textStart: 0 });
+    const paged = d.kind === "pdf" || d.kind === "presentation";
+    setTarget({ documentId: d.id, page: paged ? (page ?? 1) : null, span: null, textStart: 0 });
   }
 
   async function openHealth(d: DocumentInfo) {

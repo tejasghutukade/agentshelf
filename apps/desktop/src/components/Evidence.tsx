@@ -10,6 +10,7 @@ import {
   fileName,
   kindLabel,
   num,
+  isSlides,
   pageLabel,
   plural,
 } from "../format";
@@ -175,7 +176,7 @@ export function SearchEvidence({
                         onClick={() => onOpenHit(h)}
                         aria-current={h.ref === activeRef}
                       >
-                        <span className="passage-page">{pageLabel(h.page_start, h.page_end) || "—"}</span>
+                        <span className="passage-page">{pageLabel(h.page_start, h.page_end, isSlides(h.path)) || "—"}</span>
                         <span className="passage-body">
                           {sectionLabel(h.section, g.title) && <span className="passage-section">{sectionLabel(h.section, g.title)}</span>}
                           <span className="passage-quote">
@@ -389,7 +390,7 @@ export function VerifyEvidence({
             <span className="card-head">
               <span className="card-title">{d ? docTitle(d) : fileName(l.path)}</span>
               <span className="mono ok-text" style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600 }}>
-                {pageLabel(l.page_start, l.page_end)}
+                {pageLabel(l.page_start, l.page_end, isSlides(l.path))}
               </span>
             </span>
             <span className="location-quote">“{l.text}”</span>

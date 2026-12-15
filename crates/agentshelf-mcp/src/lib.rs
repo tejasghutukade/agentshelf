@@ -11,6 +11,7 @@ pub mod http;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use agentshelf_core::parse::DocKind;
 use agentshelf_core::read::{GrepRequest, MatchKind, ReadRequest, ReadTarget, VerifyRequest};
 use agentshelf_core::search::{SearchMode, SearchRequest};
 use agentshelf_core::{Engine, EnginePool};
@@ -27,7 +28,7 @@ pub const SERVER_NAME: &str = "agentshelf";
 /// Rough bytes per token for budgeting output (English text).
 const BYTES_PER_TOKEN: usize = 4;
 
-const INSTRUCTIONS: &str = "AgentShelf searches the user's local document library (PDFs, Word documents, spreadsheets, CSV, Markdown and text files) and returns exact passages with references. Spreadsheet rows read as `Row N: Column: value | ...`, so cite the sheet and row; Word passages carry their section and clause number.
+const INSTRUCTIONS: &str = "AgentShelf searches the user's local document library (PDFs, Word documents, PowerPoint decks, spreadsheets, CSV, web pages, Markdown and text files) and returns exact passages with references. Spreadsheet rows read as `Row N: Column: value | ...`, so cite the sheet and row; Word passages carry their section and clause number; PowerPoint slides are cited as slides (slide 12); web-page outlines include an `open:` link to the heading's spot.
 
 Workflow:
 1. list_documents to see what is available (ids, titles, page counts).
@@ -271,7 +272,7 @@ impl AgentShelfServer {
                     "\n[{}] {}{} — {}\nref: {}",
                     i + 1,
                     h.section,
-                    pages(h.page_start, h.page_end).map(|p| format!(" ({p})")).unwrap_or_default(),
+                    pages(&h.path, h.page_start, h.page_end).map(|p| format!(" ({p})")).unwrap_or_default(),
                     file_name(&h.path),
                     h.reference
                 );
@@ -344,7 +345,7 @@ impl AgentShelfServer {
             let mut out = format!(
                 "{}{} — {}\nref: {}\n\n{}",
                 title,
-                pages(r.page_start, r.page_end)
+                pages(&r.document.path, r.page_start, r.page_end)
                     .map(|p| format!(" ({p})"))
                     .unwrap_or_default(),
                 file_name(&r.document.path),
@@ -372,7 +373,9 @@ impl AgentShelfServer {
                 "{} — {}{}\n",
                 display_title(d.title.as_deref().unwrap_or(""), &d.path),
                 file_name(&d.path),
-                d.page_count.map(|n| format!(", {n} pages")).unwrap_or_default()
+                d.page_count
+                    .map(|n| format!(", {n} {}", if is_slides(&d.path) { "slides" } else { "pages" }))
+                    .unwrap_or_default()
             );
             let shown: Vec<_> = o.sections.iter().filter(|s| s.level <= max_depth).collect();
             if shown.is_empty() {
@@ -381,13 +384,17 @@ impl AgentShelfServer {
             for s in &shown {
                 let _ = writeln!(
                     out,
-                    "{}{}{}  [section_id {}]",
+                    "{}{}{}  [section_id {}]{}",
                     "  ".repeat(s.level.saturating_sub(1) as usize),
                     s.title,
-                    pages(s.page_start, s.page_end)
+                    pages(&d.path, s.page_start, s.page_end)
                         .map(|p| format!(" ({p})"))
                         .unwrap_or_default(),
-                    s.id
+                    s.id,
+                    s.anchor
+                        .as_deref()
+                        .map(|a| format!("  open: {}", file_url(&d.path, a)))
+                        .unwrap_or_default()
                 );
             }
             let hidden = o.sections.len() - shown.len();
@@ -482,7 +489,7 @@ impl AgentShelfServer {
                     out,
                     "\n{}{} — ref: {}\nsource text: \"{}\"",
                     file_name(&l.path),
-                    pages(l.page_start, l.page_end).map(|p| format!(" {p}")).unwrap_or_default(),
+                    pages(&l.path, l.page_start, l.page_end).map(|p| format!(" {p}")).unwrap_or_default(),
                     l.reference,
                     one_line(&l.text)
                 );
@@ -516,12 +523,42 @@ fn display_title<'a>(title: &'a str, path: &'a str) -> &'a str {
     }
 }
 
-fn pages(start: Option<u32>, end: Option<u32>) -> Option<String> {
+/// Whether a document's pages are slides (PowerPoint).
+fn is_slides(path: &str) -> bool {
+    DocKind::from_path(std::path::Path::new(path)) == Some(DocKind::Presentation)
+}
+
+/// "p. 3", "pp. 3-5", or "slide 3", "slides 3-5" for presentations.
+fn pages(path: &str, start: Option<u32>, end: Option<u32>) -> Option<String> {
+    let (one, many) = if is_slides(path) {
+        ("slide", "slides")
+    } else {
+        ("p.", "pp.")
+    };
     match (start, end) {
-        (Some(a), Some(b)) if a != b => Some(format!("pp. {a}-{b}")),
-        (Some(a), _) => Some(format!("p. {a}")),
+        (Some(a), Some(b)) if a != b => Some(format!("{many} {a}-{b}")),
+        (Some(a), _) => Some(format!("{one} {a}")),
         _ => None,
     }
+}
+
+/// A file:// link to a spot in a local web page.
+fn file_url(path: &str, anchor: &str) -> String {
+    let encode = |s: &str| -> String {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => (b as char).to_string(),
+                _ => format!("%{b:02X}"),
+            })
+            .collect()
+    };
+    let path = path.replace('\\', "/");
+    let path = if path.starts_with('/') {
+        path
+    } else {
+        format!("/{path}")
+    };
+    format!("file://{}#{}", encode(&path), encode(anchor))
 }
 
 fn one_line(s: &str) -> String {

@@ -18,7 +18,7 @@ export type DocumentInfo = {
   id: number;
   collection_id: number;
   path: string;
-  kind: "text" | "markdown" | "pdf" | "word" | "spreadsheet" | "csv";
+  kind: "text" | "markdown" | "pdf" | "word" | "spreadsheet" | "csv" | "presentation" | "html";
   title: string | null;
   status: "pending" | "indexed" | "error" | "missing";
   error: string | null;

@@ -147,7 +147,11 @@ export function Reader({
   const [shown, setShown] = useState<number | null>(null);
 
   const docId = target?.documentId ?? null;
-  const isPdf = doc?.kind === "pdf" || (text?.document.kind ?? cite?.document.kind) === "pdf";
+  const kind = doc?.kind ?? text?.document.kind ?? cite?.document.kind;
+  const isPdf = kind === "pdf";
+  // Documents with pages: PDFs (drawn) and presentations (one slide per page, read as text).
+  const isPaged = isPdf || kind === "presentation";
+  const pageWord = kind === "presentation" ? "slide" : "p.";
 
   // Pages and outline of the document.
   useEffect(() => {
@@ -182,17 +186,17 @@ export function Reader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.documentId, target?.span?.start, target?.span?.end]);
 
-  const page = target ? (target.page ?? cite?.pages[0]?.page_no ?? (target.span ? null : isPdf ? 1 : null)) : null;
+  const page = target ? (target.page ?? cite?.pages[0]?.page_no ?? (target.span ? null : isPaged ? 1 : null)) : null;
   const pageInfo = page != null ? (pages.find((p) => p.page_no === page) ?? cite?.pages.find((p) => p.page_no === page) ?? null) : null;
 
   // The text shown: the whole page (PDF), or the span with context (text).
   useEffect(() => {
     setText(null);
     if (!target) return;
-    if (target.span && target.page == null && isPdf && cite == null) return; // wait for the page
+    if (target.span && target.page == null && isPaged && cite == null) return; // wait for the page
     let live = true;
     const req =
-      isPdf && page != null
+      isPaged && page != null
         ? api.read({ by: "pages", document_id: target.documentId, first: page, last: page }, 0, 60000)
         : target.span
           ? api.read(
@@ -206,7 +210,7 @@ export function Reader({
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, page, isPdf, cite == null]);
+  }, [target, page, isPaged, cite == null]);
 
 
   const scan = pageInfo != null && needsOcr(pageInfo);
@@ -417,7 +421,7 @@ export function Reader({
   const pageCount = doc.page_count ?? pages.length;
   const sectionPath = cite?.section_path ?? [];
   const spanText = text && localSpans[0] ? text.text.slice(localSpans[0][0], localSpans[0][1]) : "";
-  const pageLabelText = page != null ? `p. ${page}` : "";
+  const pageLabelText = page != null ? `${pageWord} ${page}` : "";
   const citationText = target.span
     ? `“${spanText.trim().replace(/\s+/g, " ")}” (${title}${pageLabelText ? `, ${pageLabelText}` : ""}) ${target.span.ref}`
     : "";
@@ -471,7 +475,7 @@ export function Reader({
                 +
               </button>
             </span>
-            {isPdf && page != null ? (
+            {isPaged && page != null ? (
               <span className="pg" style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
                 <button className="icon-btn" onClick={() => goPage((current ?? 1) - 1)} disabled={(current ?? 1) <= 1} aria-label="Previous page">
                   <Icon name="chevron-left" size={14} />
@@ -573,7 +577,7 @@ export function Reader({
               {scan ? (
                 <span className="muted">This page has no text layer.</span>
               ) : text.text.trim() === "" ? (
-                <span className="muted">This page has no text.</span>
+                <span className="muted">This {kind === "presentation" ? "slide" : "page"} has no text.</span>
               ) : (
                 <Highlighted text={text.text} spans={localSpans} terms={terms} spanKind={target.span?.tone ?? "cited"} />
               )}
@@ -582,7 +586,7 @@ export function Reader({
             <div className="sheet-empty">Loading…</div>
           )}
 
-          {!isPdf && text && (text.byte_start > 0 || text.next) && (
+          {!isPaged && text && (text.byte_start > 0 || text.next) && (
             <div className="sheet-actions">
               {text.byte_start > 0 && (
                 <button
@@ -631,28 +635,28 @@ export function Reader({
       />
 
       <PageRail
-        isPdf={isPdf}
-        extent={isPdf ? Math.max(1, pageCount) : Math.max(1, doc.text_bytes ?? text?.document.text_bytes ?? 1)}
-        current={isPdf ? current : (target.span?.start ?? text?.byte_start ?? 0)}
-        currentEnd={isPdf ? current : (target.span?.end ?? text?.byte_end ?? 0)}
+        isPdf={isPaged}
+        extent={isPaged ? Math.max(1, pageCount) : Math.max(1, doc.text_bytes ?? text?.document.text_bytes ?? 1)}
+        current={isPaged ? current : (target.span?.start ?? text?.byte_start ?? 0)}
+        currentEnd={isPaged ? current : (target.span?.end ?? text?.byte_end ?? 0)}
         marks={marks}
         scans={pages.filter(needsOcr).map((p) => p.page_no)}
         outline={outline}
         onJump={(pos) =>
           stack
             ? scrollToPage(pos, "smooth")
-            : isPdf
+            : isPaged
               ? onNavigate({ documentId: target.documentId, page: pos, span: null })
               : onNavigate({ documentId: target.documentId, page: null, span: null, textStart: pos })
         }
         onSection={(s) =>
           stack && s.page_start != null
             ? scrollToPage(s.page_start, "smooth")
-            : isPdf && s.page_start != null
+            : isPaged && s.page_start != null
               ? onNavigate({ documentId: target.documentId, page: s.page_start, span: null })
             : onNavigate({ documentId: target.documentId, page: null, span: null, textStart: s.byte_start })
         }
-        onStart={() => onNavigate({ documentId: target.documentId, page: isPdf ? 1 : null, span: null, textStart: 0 })}
+        onStart={() => onNavigate({ documentId: target.documentId, page: isPaged ? 1 : null, span: null, textStart: 0 })}
       />
     </div>
   );

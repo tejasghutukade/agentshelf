@@ -9,8 +9,14 @@ export function docTitle(d: { title: string | null; path: string }): string {
   return d.title?.trim() || fileName(d.path);
 }
 
-export function pageLabel(start: number | null, end: number | null): string {
+/** Presentations (PowerPoint) number slides, not pages. */
+export function isSlides(path: string): boolean {
+  return /\.(pptx|pptm|ppsx|ppsm)$/i.test(path);
+}
+
+export function pageLabel(start: number | null, end: number | null, slides = false): string {
   if (start == null) return "";
+  if (slides) return end != null && end !== start ? `slides ${start}–${end}` : `slide ${start}`;
   return end != null && end !== start ? `pp. ${start}–${end}` : `p. ${start}`;
 }
 
@@ -37,7 +43,7 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 export function kindLabel(kind: DocumentInfo["kind"] | string): string {
-  const labels: Record<string, string> = { markdown: "MD", text: "TXT", word: "DOC", spreadsheet: "XLS" };
+  const labels: Record<string, string> = { markdown: "MD", text: "TXT", word: "DOC", spreadsheet: "XLS", presentation: "PPT" };
   return labels[kind] ?? kind.toUpperCase();
 }
 
