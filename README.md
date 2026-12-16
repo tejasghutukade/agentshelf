@@ -4,6 +4,12 @@
 
 Runs on macOS (Apple Silicon and Intel) and Windows (x64).
 
+> [!IMPORTANT]
+> AgentShelf isn't code-signed by Apple or Microsoft yet, so macOS and Windows warn you the first time you
+> open it. The app is safe to open, and it takes one extra step: see
+> [Opening AgentShelf the first time](#opening-agentshelf-the-first-time).
+> You can help pay for signing: [buy me a coffee](https://buymeacoffee.com/tejasghutukade).
+
 AgentShelf indexes your PDFs, Word documents, PowerPoint decks, spreadsheets (Excel, OpenDocument, CSV), web
 pages, Markdown and text files where they already are, and lets AI agents
 (Claude, Cursor, Codex and any other MCP client) search and read them through the Model Context Protocol (MCP).
@@ -48,21 +54,59 @@ Framework, the NASA Systems Engineering Handbook, and IETF RFCs 8446, 9110 and 9
 1. Download the DMG for your Mac from [Releases](https://github.com/tejasghutukade/agentshelf/releases):
    `AgentShelf-<version>-apple-silicon.dmg` (M1 and later) or `AgentShelf-<version>-intel.dmg`.
 2. Open the DMG and drag **AgentShelf** into **Applications**.
-3. AgentShelf isn't notarized by Apple yet, so macOS blocks it the first time. Either open it once, then
-   go to **System Settings → Privacy & Security** and click **Open Anyway**, or clear the download flag in
-   Terminal:
-
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/AgentShelf.app
-   ```
+3. Open AgentShelf. The first time, macOS blocks it: follow
+   [Opening AgentShelf the first time](#opening-agentshelf-the-first-time).
 
 ### Windows (x64)
 
 1. Download `AgentShelf-<version>-windows-x64-setup.exe` from
    [Releases](https://github.com/tejasghutukade/agentshelf/releases) and run it. It installs for your user
    account only, so it needs no administrator rights.
-2. The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click
-   **More info**, then **Run anyway**.
+2. The installer isn't code-signed yet, so your browser and Windows may warn you: follow
+   [Opening AgentShelf the first time](#opening-agentshelf-the-first-time).
+
+### Opening AgentShelf the first time
+
+Apps that aren't signed with a paid Apple or Microsoft certificate get a warning the first time they open.
+Signing and Apple notarization are planned; until then, these steps let you open the app. You only need to do
+this once per install. Updates installed from **Settings → Updates** open without the warning.
+
+#### macOS 15 (Sequoia) and later
+
+1. Open **AgentShelf** from Applications. macOS says *"AgentShelf" Not Opened*. Click **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Next to *"AgentShelf" was blocked to protect your Mac*, click **Open Anyway**, and enter your password.
+4. Click **Open Anyway** once more in the dialog that appears. AgentShelf opens, and from now on it opens
+   normally.
+
+On macOS 14 (Sonoma) and earlier, you can instead Control-click AgentShelf in Applications, choose **Open**,
+then click **Open** in the dialog.
+
+If macOS says the app *"is damaged and can't be opened"*, or **Open Anyway** doesn't appear, clear the
+download flag in Terminal and open the app again:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/AgentShelf.app
+```
+
+#### Windows
+
+1. **When downloading:** Microsoft Edge may say the installer *isn't commonly downloaded*. Click **…** next to
+   the download, choose **Keep**, then **Show more → Keep anyway**. Chrome may ask you to confirm with **Keep**.
+2. **When running the installer:** SmartScreen says *"Windows protected your PC"*. Click **More info**, then
+   **Run anyway**.
+
+If **Smart App Control** is on (Windows 11), it blocks unsigned apps and offers no **Run anyway** button. The
+installer can then only run with Smart App Control turned off in **Windows Security → App & browser control**.
+Signed builds will remove the need for this.
+
+### Help pay for signing
+
+Signing costs about $220 a year: $99 for the Apple Developer Program (needed for notarization) and about $10 a
+month for Windows code signing. AgentShelf is free, so these come out of pocket. If AgentShelf is useful to you,
+a coffee goes straight to removing these warnings for everyone.
+
+<a href="https://buymeacoffee.com/tejasghutukade"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support%20signing-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee to help pay for code signing" height="28"></a>
 
 Search by meaning uses your GPU through Vulkan when the graphics driver supports it, and the CPU otherwise.
 
@@ -142,6 +186,12 @@ Push a tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow bu
 DMGs and the Windows installer, and publishes the signed update packages and `latest.json` that installed apps update from. It needs the
 `TAURI_SIGNING_PRIVATE_KEY` repository secret, and the version in `apps/desktop/src-tauri/tauri.conf.json`
 must match the tag.
+
+## Support
+
+AgentShelf is free and open source. If it saves you time, you can
+[buy me a coffee](https://buymeacoffee.com/tejasghutukade). The first goal is paying for Apple and Windows code
+signing, so the app opens without warnings.
 
 ## Contributing
 

@@ -139,6 +139,10 @@ jobs:
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/release-notes.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -175,6 +179,6 @@ jobs:
         run: |
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "${{ github.repository }}" --title "AgentShelf $TAG" \
-              --notes "AgentShelf for macOS (Apple Silicon and Intel) and Windows (x64). Not code-signed by Apple or Microsoft yet: see Install in the README."
+              --notes-file .github/release-notes.md
           gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
             dist/*.dmg dist/*.app.tar.gz dist/*.app.tar.gz.sig dist/*-setup.exe dist/*-setup.exe.sig dist/latest.json
